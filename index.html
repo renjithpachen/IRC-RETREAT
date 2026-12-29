@@ -1,0 +1,3536 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Excel Viewer, Smart Search & Multi-Image OCR Live Data Editor</title>
+
+  <!-- PWA Manifest Link & Theme Color -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#059669">
+  <link rel="apple-touch-icon" href="icon.png">
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- SheetJS (xlsx) for parsing and exporting Excel files -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <!-- jsPDF & jsPDF-AutoTable for space-optimized A4 PDF generation -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    .highlight {
+      background-color: #fef08a;
+      color: #854d0e;
+      font-weight: 700;
+      padding: 1px 4px;
+      border-radius: 4px;
+      box-shadow: 0 0 0 1px rgba(234, 179, 8, 0.3);
+    }
+    ::-webkit-scrollbar {
+      height: 9px;
+      width: 9px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 6px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    .editable-cell {
+      transition: all 0.15s ease-in-out;
+    }
+    .editable-cell:focus {
+      outline: none;
+      border-color: #4f46e5 !important;
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15);
+      background-color: #ffffff !important;
+    }
+    /* Column Resize Handle */
+    .col-resizer {
+      position: absolute;
+      top: 0;
+      right: -3px;
+      width: 10px;
+      height: 100%;
+      cursor: col-resize;
+      user-select: none;
+      touch-action: none;
+      z-index: 30;
+    }
+    .col-resizer:hover,
+    .col-resizer.resizing {
+      background-color: rgba(16, 185, 129, 0.75);
+    }
+    #dataTable {
+      table-layout: fixed;
+      width: max-content;
+      min-width: 100%;
+    }
+    #dataTable th,
+    #dataTable td {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Main Navigation Header -->
+  <header class="bg-white border-b border-slate-200 shadow-xs">
+    <div class="max-w-[99%] mx-auto px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center space-x-2.5">
+        <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm shadow-emerald-200">
+          <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">Excel Search & Data Filter</h1>
+          <p class="text-[11px] sm:text-xs text-slate-500">Smart Lookup, Multi-Image Batch OCR, Auto Ditto Fill-Down & Live Editor</p>
+        </div>
+      </div>
+
+      <!-- Header Action Buttons -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <button type="button" id="apiKeyBtn" class="relative inline-flex items-center justify-center w-9 h-9 text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 active:scale-95 cursor-pointer rounded-lg transition shadow-xs" title="Access">
+          <i data-lucide="lock" class="w-4 h-4 text-slate-700"></i>
+          <span id="apiKeyStatusDot" class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-slate-400 ring-2 ring-white"></span>
+        </button>
+
+        <label for="imageFileInput" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 active:scale-95 cursor-pointer rounded-lg transition shadow-xs" title="Upload one or multiple images">
+          <i data-lucide="images" class="w-3.5 h-3.5 text-purple-600"></i>
+          <span>Scan Images (OCR)</span>
+          <span class="bg-purple-200 text-purple-800 text-[10px] px-1.5 py-0.2 rounded font-bold">Multi</span>
+        </label>
+        <input type="file" id="imageFileInput" accept="image/png, image/jpeg, image/jpg, image/webp" multiple class="hidden" />
+
+        <label for="excelFileInput" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-95 cursor-pointer rounded-lg shadow-xs transition">
+          <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+          Upload Excel / CSV
+        </label>
+        <input type="file" id="excelFileInput" accept=".xlsx, .xls, .csv" class="hidden" />
+      </div>
+    </div>
+
+    <!-- Workspace Tabs Navigation -->
+    <div id="tabsHeader" class="max-w-[99%] mx-auto px-3 sm:px-4 border-t border-slate-100 flex items-center justify-between overflow-x-auto">
+      <div class="flex items-center space-x-1 sm:space-x-2 pt-0.5">
+        <button id="tabBtnViewer" class="tab-button inline-flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-emerald-600 text-emerald-700 transition whitespace-nowrap">
+          <i data-lucide="table" class="w-4 h-4"></i>
+          <span>Data Viewer & Filter</span>
+        </button>
+
+        <button id="tabBtnSearch" class="tab-button inline-flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition relative whitespace-nowrap">
+          <i data-lucide="search" class="w-4 h-4 text-sky-600"></i>
+          <span>Search (Smart Lookup)</span>
+          <span id="searchTabMatchBadge" class="hidden ml-0.5 px-2 py-0.5 bg-sky-100 text-sky-800 text-[10px] font-bold rounded-full">0</span>
+        </button>
+
+        <button id="tabBtnEditor" class="tab-button inline-flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition relative whitespace-nowrap">
+          <i data-lucide="file-edit" class="w-4 h-4 text-indigo-600"></i>
+          <span>CSV / Data Editor</span>
+          <span id="editorTabBadge" class="hidden ml-0.5 px-2 py-0.5 bg-indigo-100 text-indigo-800 text-[10px] font-bold rounded-full">Ready</span>
+        </button>
+      </div>
+
+      <div class="text-xs text-slate-400 py-1 hidden md:flex items-center gap-1.5">
+        <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-emerald-600"></i>
+        <span>Auto Ditto (") Fill-Down & Live Sync Enabled</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Notification Toast Box -->
+  <div id="toast" class="fixed bottom-6 right-6 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none flex items-center gap-2 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border border-slate-700 text-xs font-medium">
+    <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+    <span id="toastMsg">Notification message</span>
+  </div>
+
+  <!-- API Key Password Modal -->
+  <div id="apiKeyModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="apiKeyCard" class="bg-white rounded-2xl shadow-2xl border border-slate-200 p-5 w-full max-w-sm text-xs flex flex-col gap-3.5">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+        <span class="font-bold text-sm text-slate-800 flex items-center gap-1.5">
+          <i data-lucide="lock" class="w-4 h-4 text-slate-700"></i>
+          Enter Password
+        </span>
+        <button type="button" id="apiKeyCloseBtn" class="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <p class="text-[11px] text-slate-500">
+        തുടരുന്നതിന് നിങ്ങളുടെ പാസ്‌വേർഡ് നൽകുക.
+      </p>
+      <div class="relative">
+        <input 
+          type="password" 
+          id="apiKeyInput" 
+          placeholder="Enter Password" 
+          autocomplete="off"
+          class="w-full pl-3 pr-10 py-2.5 text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-500 focus:bg-white transition font-mono"
+        />
+        <button type="button" id="toggleApiKeyVisBtn" class="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700 p-0.5" title="Show/Hide Password">
+          <i data-lucide="eye" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="flex items-center gap-2 pt-1">
+        <button type="button" id="apiKeyClearBtn" class="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold rounded-xl transition border border-rose-200">
+          Clear
+        </button>
+        <button type="button" id="apiKeySaveBtn" class="flex-1 py-2 bg-slate-800 hover:bg-slate-900 text-white font-semibold rounded-xl shadow-xs transition active:scale-95">
+          Submit
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Expanded Main Container -->
+  <main class="w-full max-w-[99%] mx-auto px-2 sm:px-3 py-3 flex-1 flex flex-col">
+    
+    <!-- Upload Dropzone -->
+    <div id="dropzoneContainer" class="bg-white border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-2xl p-8 sm:p-16 text-center transition flex flex-col items-center justify-center cursor-pointer shadow-sm my-auto">
+      <div class="w-16 h-16 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-4">
+        <i data-lucide="file-up" class="w-8 h-8"></i>
+      </div>
+      <h3 class="text-base sm:text-xl font-bold text-slate-800 mb-2">Drop Spreadsheets (.xlsx, .csv) or One / Multiple Images</h3>
+      <p class="text-xs sm:text-sm text-slate-500 max-w-lg mb-6">
+        Upload an Excel/CSV file or select single/multiple photos containing tabular data. Multi-image OCR automatically aligns columns and replaces ditto marks (<code>"</code>, <code>〃</code>, <code>-do-</code>) with the value from the row directly above.
+      </p>
+      <div class="flex flex-wrap gap-3 justify-center">
+        <label for="excelFileInputDirect" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm rounded-xl cursor-pointer transition shadow flex items-center gap-2">
+          <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+          Choose Excel / CSV
+        </label>
+        <input type="file" id="excelFileInputDirect" accept=".xlsx, .xls, .csv" class="hidden" />
+
+        <label for="imageFileInputDirect" class="px-5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs sm:text-sm rounded-xl cursor-pointer transition shadow flex items-center gap-2">
+          <i data-lucide="images" class="w-4 h-4"></i>
+          Choose Multiple Images (OCR)
+        </label>
+        <input type="file" id="imageFileInputDirect" accept="image/png, image/jpeg, image/jpg, image/webp" multiple class="hidden" />
+      </div>
+    </div>
+
+    <!-- Multi-Image Processing Progress Modal -->
+    <div id="imageProcessingModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-white rounded-2xl p-6 sm:p-8 max-w-md w-full shadow-2xl flex flex-col items-center text-center">
+        <div class="relative w-36 h-28 rounded-xl border border-slate-200 overflow-hidden mb-4 bg-slate-100 flex items-center justify-center">
+          <img id="imgPreview" class="w-full h-full object-contain" alt="Current Image" />
+          <div id="batchProgressBadge" class="absolute bottom-1 right-1 px-2 py-0.5 bg-black/70 text-white text-[10px] rounded-md font-medium">
+            1 of 1
+          </div>
+        </div>
+
+        <div class="w-full bg-slate-100 rounded-full h-2 mb-3 overflow-hidden">
+          <div id="batchProgressBar" class="bg-purple-600 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+
+        <div class="flex items-center gap-2 mb-1">
+          <div class="w-4 h-4 border-2 border-purple-300 border-t-purple-600 rounded-full animate-spin"></div>
+          <h4 id="ocrStatusTitle" class="text-base font-bold text-slate-800">Processing Image 1...</h4>
+        </div>
+        <p id="ocrStatusDetails" class="text-xs text-slate-500 max-w-xs mb-3">Extracting structured table data and aligning columns...</p>
+        
+        <span id="ocrExtractedCount" class="text-[11px] font-semibold text-purple-700 bg-purple-50 px-2.5 py-1 rounded-full border border-purple-200">
+          Total extracted rows: 0
+        </span>
+      </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- TAB 1: DATA VIEWER & FILTER WORKSPACE      -->
+    <!-- ========================================== -->
+    <div id="viewerView" class="hidden flex flex-col gap-3">
+      
+      <!-- Top Info & Stats Bar -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-xs flex items-center gap-3">
+          <div id="fileTypeIcon" class="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <i data-lucide="file-text" class="w-4 h-4"></i>
+          </div>
+          <div class="overflow-hidden">
+            <p class="text-[11px] text-slate-400 font-medium truncate">File / Source</p>
+            <p id="statFileName" class="text-xs sm:text-sm font-semibold text-slate-800 truncate">No file loaded</p>
+          </div>
+        </div>
+
+        <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-xs flex items-center gap-3">
+          <div class="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+            <i data-lucide="layers" class="w-4 h-4"></i>
+          </div>
+          <div class="overflow-hidden">
+            <p class="text-[11px] text-slate-400 font-medium">Active Sheet</p>
+            <select id="sheetSelector" class="text-xs sm:text-sm font-semibold text-slate-800 bg-transparent border-none p-0 focus:ring-0 cursor-pointer">
+            </select>
+          </div>
+        </div>
+
+        <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-xs flex items-center gap-3">
+          <div class="w-9 h-9 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+            <i data-lucide="database" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <p class="text-[11px] text-slate-400 font-medium">Total Rows in Sheet</p>
+            <p id="statTotalRows" class="text-xs sm:text-sm font-semibold text-slate-800">0</p>
+          </div>
+        </div>
+
+        <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-xs flex items-center gap-3">
+          <div class="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <i data-lucide="check-circle" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <p class="text-[11px] text-slate-400 font-medium">Filtered Rows Displayed</p>
+            <p id="statFilteredRows" class="text-xs sm:text-sm font-semibold text-slate-800">0</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs flex flex-col gap-2.5">
+        
+        <div class="flex flex-col md:flex-row gap-2.5 justify-between items-stretch md:items-center">
+          <div class="flex-1 flex flex-col sm:flex-row gap-2.5">
+            
+            <!-- Multi-Select Checkbox & Reorder Field Selector Dropdown -->
+            <div class="relative min-w-[235px]" id="fieldSelectorContainer">
+              <button 
+                type="button" 
+                id="fieldSelectorBtn" 
+                class="w-full flex items-center justify-between text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200/80 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer transition"
+                title="Select and reorder fields/columns"
+              >
+                <span class="flex items-center gap-1.5 truncate">
+                  <i data-lucide="columns-3" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i>
+                  <span id="fieldSelectorLabel">All Fields (Default)</span>
+                </span>
+                <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 shrink-0 ml-2"></i>
+              </button>
+
+              <div id="fieldSelectorMenu" class="hidden absolute left-0 mt-1.5 w-72 bg-white rounded-xl shadow-2xl border border-slate-200 py-2 z-50 text-xs">
+                <div class="px-3 pb-2 mb-1.5 border-b border-slate-100 flex items-center justify-between">
+                  <label class="inline-flex items-center gap-2 font-bold text-slate-800 cursor-pointer select-none">
+                    <input type="checkbox" id="fieldSelectAllCb" checked class="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500 cursor-pointer" />
+                    <span>All Fields</span>
+                  </label>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" id="resetFieldOrderBtn" class="text-[10px] font-semibold text-indigo-600 hover:text-indigo-800 hover:underline px-1.5 py-0.5 rounded bg-indigo-50" title="Reset column order to original">
+                      Reset Order
+                    </button>
+                    <span id="fieldSelectedCountBadge" class="text-[10px] font-semibold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">All</span>
+                  </div>
+                </div>
+                <div class="px-3 pb-1 text-[10px] text-slate-400 flex items-center justify-between">
+                  <span>Check/Uncheck to show</span>
+                  <span>▲ / ▼ to reorder</span>
+                </div>
+                <div id="fieldCheckboxesList" class="max-h-64 overflow-y-auto px-1.5 space-y-0.5">
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Search Input -->
+            <div class="relative flex-1">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5 pointer-events-none"></i>
+              <input 
+                type="text" 
+                id="globalSearchInput" 
+                placeholder="Quick filter table or enter conditions like '> 50', '<= 20', '10..50'..." 
+                class="w-full pl-10 pr-10 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition"
+              />
+              <button id="clearSearchBtn" class="hidden absolute right-3 top-2 text-slate-400 hover:text-slate-600 p-0.5">
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Action Buttons Bar -->
+          <div class="flex items-center gap-2 self-end md:self-auto flex-wrap">
+            
+            <button id="openInEditorTabBtn" title="Open data in the Editor tab to edit and expand" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition shadow-xs active:scale-95">
+              <i data-lucide="pencil" class="w-3.5 h-3.5 text-indigo-600"></i>
+              <span>Open in Data Editor</span>
+            </button>
+
+            <button id="toggleConditionBtn" title="Advanced condition filter" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-xl transition border border-emerald-200">
+              <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+              <span>Condition</span>
+            </button>
+
+            <button id="copyAllBtn" title="Copy filtered rows cleanly for Google Sheets / Excel" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition border border-slate-200 active:scale-95">
+              <i data-lucide="copy" class="w-3.5 h-3.5 text-emerald-600"></i>
+              <span>Copy All</span>
+            </button>
+
+            <div class="relative inline-block text-left" id="whatsappDropdownContainer">
+              <button id="whatsappMenuBtn" type="button" title="Copy formatted for WhatsApp (selected fields & order)" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-xl transition active:scale-95">
+                <i data-lucide="message-circle" class="w-3.5 h-3.5 text-emerald-600"></i>
+                <span>WhatsApp</span>
+                <i data-lucide="chevron-down" class="w-3.5 h-3.5 ml-0.5 text-emerald-600"></i>
+              </button>
+              
+              <div id="whatsappMenu" class="hidden absolute right-0 mt-1.5 w-60 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-50 text-xs">
+                <button id="copyWaTableBtn" class="w-full text-left px-3.5 py-2.5 hover:bg-emerald-50 flex items-start gap-2.5 transition text-slate-700">
+                  <i data-lucide="table" class="w-4 h-4 text-emerald-600 mt-0.5 shrink-0"></i>
+                  <div>
+                    <p class="font-semibold text-slate-800">Monospace Grid Table</p>
+                    <p class="text-[11px] text-slate-400">Fixed-width aligned table inside code blocks (```)</p>
+                  </div>
+                </button>
+                <div class="border-t border-slate-100 my-1"></div>
+                <button id="copyWaCardBtn" class="w-full text-left px-3.5 py-2.5 hover:bg-emerald-50 flex items-start gap-2.5 transition text-slate-700">
+                  <i data-lucide="file-text" class="w-4 h-4 text-emerald-600 mt-0.5 shrink-0"></i>
+                  <div>
+                    <p class="font-semibold text-slate-800">Mobile Friendly Card List</p>
+                    <p class="text-[11px] text-slate-400">Clean key-value format (*Field*: Value) easy for mobile</p>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <button id="copySelectedBtn" class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition shadow-xs active:scale-95">
+              <i data-lucide="copy-check" class="w-3.5 h-3.5"></i>
+              <span>Copy Selected (<span id="selectedCountBadge">0</span>)</span>
+            </button>
+
+            <button id="resetFiltersBtn" title="Reset all search queries, field order, widths, alignments, and filters" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition border border-slate-200">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">Reset</span>
+            </button>
+            
+            <button id="exportCsvBtn" title="Export filtered rows & selected fields as CSV" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-xl transition border border-emerald-200 shadow-xs active:scale-95">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              <span>CSV</span>
+            </button>
+
+            <button id="exportXlsxBtn" title="Export filtered rows & selected fields as Excel (.xlsx)" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-xl transition border border-teal-200 shadow-xs active:scale-95">
+              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+              <span>Excel</span>
+            </button>
+
+            <div class="relative inline-block text-left" id="pdfOptionsContainer">
+              <button id="exportPdfBtn" type="button" title="Configure & export as space-optimized A4 PDF" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl transition border border-rose-200 shadow-xs active:scale-95">
+                <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+                <span>PDF (A4)</span>
+                <i data-lucide="chevron-down" class="w-3.5 h-3.5 ml-0.5 text-rose-500"></i>
+              </button>
+
+              <div id="pdfOptionsMenu" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+                <div id="pdfOptionsCard" class="bg-white rounded-2xl shadow-2xl border border-slate-200 p-4 sm:p-5 w-full max-w-5xl max-h-[92vh] text-xs flex flex-col gap-3">
+                  <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                    <span class="font-bold text-sm text-slate-800 flex items-center gap-1.5">
+                      <i data-lucide="printer" class="w-4 h-4 text-rose-600"></i>
+                      A4 PDF Live Preview & Options
+                    </span>
+                    <button type="button" id="pdfCloseModalBtn" class="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition" title="Close">
+                      <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                  </div>
+
+                  <div class="flex flex-col lg:flex-row gap-4 overflow-y-auto flex-1 min-h-0">
+                    <!-- Left Controls -->
+                    <div class="w-full lg:w-72 shrink-0 flex flex-col gap-3">
+                      <div class="flex flex-col gap-1">
+                        <label for="pdfHeadingInput" class="font-semibold text-slate-700 text-xs">
+                          ഒറ്റവരി Heading (Optional)
+                        </label>
+                        <input 
+                          type="text" 
+                          id="pdfHeadingInput" 
+                          placeholder="e.g., Participant List 2026" 
+                          class="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white transition"
+                        />
+                      </div>
+
+                      <label class="inline-flex items-center gap-2.5 cursor-pointer select-none text-slate-700 bg-slate-50 hover:bg-slate-100 p-2.5 rounded-xl border border-slate-200 transition">
+                        <input 
+                          type="checkbox" 
+                          id="pdfIncludeSlNoCb" 
+                          class="w-4 h-4 text-rose-600 rounded border-slate-300 focus:ring-rose-500 cursor-pointer"
+                        />
+                        <span class="font-medium text-xs sm:text-sm">ക്രമനമ്പർ (#) ചേർക്കുക</span>
+                      </label>
+
+                      <div class="flex flex-col gap-1">
+                        <label for="pdfOrientationSelect" class="font-semibold text-slate-700 text-xs">
+                          A4 Paper Orientation
+                        </label>
+                        <select 
+                          id="pdfOrientationSelect" 
+                          class="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white transition font-medium text-slate-700 cursor-pointer"
+                        >
+                          <option value="auto">Auto (Smart Fit)</option>
+                          <option value="p">Vertical (Portrait)</option>
+                          <option value="l">Horizontal (Landscape)</option>
+                        </select>
+                      </div>
+
+                      <div class="flex flex-col gap-1.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                        <div class="flex items-center justify-between">
+                          <label for="pdfWidthScaleRange" class="font-semibold text-slate-700 text-xs">
+                            Column Width & Font Scale
+                          </label>
+                          <span id="pdfWidthScaleLabel" class="font-bold text-rose-600 text-xs">100%</span>
+                        </div>
+                        <input 
+                          type="range" 
+                          id="pdfWidthScaleRange" 
+                          min="50" 
+                          max="120" 
+                          step="5" 
+                          value="100" 
+                          class="w-full accent-rose-600 cursor-pointer"
+                        />
+                        <p class="text-[10px] text-slate-400">
+                          കുറച്ചാൽ കൂടുതൽ കോളങ്ങളും വരികളും ഒരു പേജിൽ കൊള്ളും (Snake columns).
+                        </p>
+                      </div>
+
+                      <div id="pdfPreviewStats" class="text-[11px] font-medium text-slate-600 bg-rose-50/70 border border-rose-200/70 px-3 py-2 rounded-xl">
+                        Preview ready
+                      </div>
+
+                      <div class="flex items-center gap-2 pt-1 mt-auto">
+                        <button 
+                          type="button" 
+                          id="pdfCancelModalBtn" 
+                          class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl transition"
+                        >
+                          Cancel
+                        </button>
+                        <button 
+                          type="button" 
+                          id="pdfConfirmExportBtn" 
+                          class="flex-[2] py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-semibold rounded-xl shadow-xs transition active:scale-95 flex items-center justify-center gap-1.5"
+                        >
+                          <i data-lucide="download" class="w-4 h-4"></i>
+                          <span>Download A4 PDF</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <!-- Right Live Preview Frame -->
+                    <div class="flex-1 min-h-[340px] lg:min-h-[500px] bg-slate-200 rounded-xl border border-slate-300 overflow-hidden flex flex-col">
+                      <div class="px-3 py-1.5 bg-slate-100 border-b border-slate-300 flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                        <span>A4 Live Preview</span>
+                        <button type="button" id="pdfRefreshPreviewBtn" class="inline-flex items-center gap-1 text-rose-600 hover:text-rose-800">
+                          <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+                          <span>Refresh</span>
+                        </button>
+                      </div>
+                      <div id="pdfPreviewContainer" class="w-full h-full flex-1 bg-slate-300/70 overflow-auto p-3 sm:p-4 flex flex-col items-center gap-4">
+                        <div class="text-slate-500 text-xs py-10">Preview loading...</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Conditional Filter Builder Bar -->
+        <div id="conditionPanel" class="hidden p-3 bg-slate-50 border border-slate-200 rounded-xl flex flex-wrap items-center gap-2.5 text-xs">
+          <div class="flex items-center gap-1.5 font-semibold text-slate-700">
+            <i data-lucide="filter" class="w-4 h-4 text-emerald-600"></i>
+            <span>Condition:</span>
+          </div>
+
+          <div class="relative">
+            <select id="condColumnSelect" class="bg-white border border-slate-300 rounded-lg py-1.5 px-2.5 pr-7 font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500">
+            </select>
+          </div>
+
+          <div class="relative">
+            <select id="condOperatorSelect" class="bg-white border border-slate-300 rounded-lg py-1.5 px-2.5 font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500">
+              <option value="none">Select Condition</option>
+              <option value="gte">&ge; Greater than or equal to</option>
+              <option value="gt">&gt; Greater than</option>
+              <option value="lte">&le; Less than or equal to</option>
+              <option value="lt">&lt; Less than</option>
+              <option value="eq">= Equal to</option>
+              <option value="neq">&ne; Not equal to</option>
+              <option value="between">Between</option>
+            </select>
+          </div>
+
+          <input 
+            type="text" 
+            id="condValueInput" 
+            placeholder="Value..." 
+            class="bg-white border border-slate-300 rounded-lg py-1.5 px-2.5 font-medium text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-500 w-32"
+          />
+
+          <span id="condBetweenLabel" class="hidden text-slate-500 font-semibold">and</span>
+          <input 
+            type="text" 
+            id="condValueInput2" 
+            placeholder="End value..." 
+            class="hidden bg-white border border-slate-300 rounded-lg py-1.5 px-2.5 font-medium text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-500 w-28"
+          />
+
+          <button id="applyConditionBtn" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium shadow-xs transition active:scale-95">
+            Apply Filter
+          </button>
+          
+          <button id="clearConditionBtn" class="px-2.5 py-1.5 text-slate-500 hover:text-slate-700 hover:bg-slate-200 rounded-lg transition font-medium">
+            Clear
+          </button>
+
+          <span id="activeCondBadge" class="hidden ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+            <span id="activeCondText"></span>
+          </span>
+        </div>
+      </div>
+
+      <!-- Table View Section -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
+        <!-- Quick Selection Bar -->
+        <div class="py-2 px-4 bg-slate-50/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-3">
+            <label class="inline-flex items-center gap-2 cursor-pointer select-none font-medium text-slate-700">
+              <input type="checkbox" id="selectAllCheckbox" class="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500 cursor-pointer" />
+              <span>Select All Displayed Rows</span>
+            </label>
+            <span id="selectionSummaryText" class="text-slate-400 font-normal">0 selected</span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] text-slate-400 hidden lg:inline mr-2">Drag column border to resize • Click <b>L / C / R / J</b> to align/justify</span>
+            <button id="selectVisibleBtn" class="text-xs text-emerald-700 hover:underline font-medium">
+              Select All
+            </button>
+            <span class="text-slate-300">|</span>
+            <button id="deselectAllBtn" class="text-xs text-slate-500 hover:underline">
+              Deselect All
+            </button>
+          </div>
+        </div>
+
+        <!-- Responsive Table Container -->
+        <div id="viewerTableContainer" class="overflow-x-auto overflow-y-auto w-full max-h-[84vh] relative">
+          <table id="dataTable" class="text-left text-xs sm:text-sm border-collapse min-w-full">
+            <thead class="bg-slate-100 text-slate-700 sticky top-0 z-20 shadow-[0_1px_0_0_#e2e8f0]">
+              <tr id="tableHeadRow">
+              </tr>
+            </thead>
+            <tbody id="tableBody" class="divide-y divide-slate-100 text-slate-700">
+            </tbody>
+          </table>
+
+          <!-- Empty Search State -->
+          <div id="noResultsState" class="hidden py-16 text-center">
+            <div class="w-12 h-12 mx-auto rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mb-3">
+              <i data-lucide="search-x" class="w-6 h-6"></i>
+            </div>
+            <p class="text-sm font-semibold text-slate-700 mb-1">No matching results found!</p>
+            <p class="text-xs text-slate-400">Try adjusting your search query, selected fields, or column filters.</p>
+          </div>
+        </div>
+
+        <!-- Bottom Status Bar -->
+        <div class="p-2.5 sm:px-5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-emerald-100/70 text-emerald-800 font-medium">
+              <i data-lucide="list-checks" class="w-3.5 h-3.5"></i>
+              Full Single-Page View
+            </span>
+            <span id="pageRangeText" class="font-medium text-slate-700">Displaying all rows</span>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <button id="scrollToTopBtn" class="inline-flex items-center gap-1 px-2.5 py-1 text-slate-600 hover:text-emerald-700 bg-white border border-slate-200 rounded-lg shadow-xs hover:bg-slate-50 transition">
+              <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+              <span>Back to Top</span>
+            </button>
+            <span id="totalVisibleCountBadge" class="text-xs font-semibold text-slate-500"></span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ========================================== -->
+    <!-- TAB 2: SMART SEARCH & LOOKUP WORKSPACE     -->
+    <!-- ========================================== -->
+    <div id="searchView" class="hidden flex flex-col gap-3.5">
+      
+      <div class="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col gap-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="w-8 h-8 rounded-lg bg-sky-100 text-sky-600 flex items-center justify-center">
+                <i data-lucide="scan-search" class="w-4 h-4"></i>
+              </span>
+              <h2 class="text-base sm:text-lg font-bold text-slate-900">Smart Data Search & Partial Number Lookup</h2>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1">
+              ഫയലിലെ ഏതെങ്കിലും ഒരു വാക്കോ, പേരോ, അല്ലെങ്കിൽ ഫോൺ നമ്പറിന്റെ ഒരു ചെറിയ ഭാഗമോ (ഉദാ: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700 font-mono">9847</code> അല്ലെങ്കിൽ <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700 font-mono">4512</code>) ടൈപ്പ് ചെയ്യുക. അത് ഉൾപ്പെടുന്ന എല്ലാ വിവരങ്ങളും താഴെ വ്യക്തമായി കാണാം.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2 flex-wrap text-xs">
+            <label class="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl cursor-pointer select-none font-medium text-slate-700 hover:bg-slate-100 transition" title="Search across all sheets in the Excel file if multiple sheets exist">
+              <input type="checkbox" id="searchAllSheetsCb" class="w-4 h-4 text-sky-600 rounded border-slate-300 focus:ring-sky-500 cursor-pointer" />
+              <span>Search All Sheets</span>
+            </label>
+
+            <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+              <button type="button" id="searchViewCardsBtn" class="px-3 py-1 rounded-lg text-xs font-semibold bg-white text-sky-700 shadow-xs transition flex items-center gap-1.5">
+                <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
+                <span>Detail Cards</span>
+              </button>
+              <button type="button" id="searchViewTableBtn" class="px-3 py-1 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition flex items-center gap-1.5">
+                <i data-lucide="table" class="w-3.5 h-3.5"></i>
+                <span>Table View</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-5 h-5 text-sky-600 absolute left-4 top-3.5 pointer-events-none"></i>
+            <input 
+              type="text" 
+              id="dedicatedSearchInput" 
+              placeholder="Type any word, name, ID, or part of a phone number (e.g., 9847, 8891, Kumar)..." 
+              class="w-full pl-12 pr-12 py-3 text-sm sm:text-base bg-sky-50/40 border-2 border-sky-200 focus:border-sky-500 rounded-2xl focus:outline-none focus:ring-4 focus:ring-sky-500/15 focus:bg-white transition font-medium text-slate-900 placeholder:text-slate-400"
+            />
+            <button id="clearDedicatedSearchBtn" class="hidden absolute right-3.5 top-3 text-slate-400 hover:text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg p-1 transition" title="Clear search">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <div class="sm:w-60">
+            <select id="searchColumnSelect" class="w-full h-full py-3 px-3.5 text-xs sm:text-sm font-semibold text-slate-700 bg-slate-50 border-2 border-slate-200 rounded-2xl focus:outline-none focus:border-sky-500 cursor-pointer">
+              <option value="__ALL__">Search in All Columns</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2">
+            <span id="searchSummaryBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-100 text-sky-800 font-bold">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              <span id="searchSummaryText">Type above to search across your data</span>
+            </span>
+            <span class="text-slate-400 hidden md:inline">• Partial numbers & spaces are matched automatically</span>
+          </div>
+
+          <div id="searchResultActions" class="hidden flex items-center gap-2 flex-wrap">
+            <button id="copySearchResultsBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl transition active:scale-95">
+              <i data-lucide="copy" class="w-3.5 h-3.5 text-sky-600"></i>
+              <span>Copy Results</span>
+            </button>
+
+            <button id="copySearchWaBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-xl transition active:scale-95">
+              <i data-lucide="message-circle" class="w-3.5 h-3.5 text-emerald-600"></i>
+              <span>Copy for WhatsApp</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="searchResultsContainer" class="flex-1">
+        <div id="searchInitialState" class="bg-white rounded-2xl border border-slate-200 p-12 text-center shadow-xs">
+          <div class="w-14 h-14 mx-auto rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center mb-3">
+            <i data-lucide="search" class="w-7 h-7"></i>
+          </div>
+          <h3 class="text-base font-bold text-slate-800 mb-1">Ready to Search Your File</h3>
+          <p class="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
+            Enter any keyword, name, roll number, or a few digits of a phone number in the search box above to instantly view every matching record with highlighted matches.
+          </p>
+        </div>
+
+        <div id="searchEmptyState" class="hidden bg-white rounded-2xl border border-slate-200 p-12 text-center shadow-xs">
+          <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-50 text-amber-500 flex items-center justify-center mb-3">
+            <i data-lucide="search-x" class="w-7 h-7"></i>
+          </div>
+          <h3 class="text-base font-bold text-slate-800 mb-1">No Matching Records Found</h3>
+          <p class="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
+            We couldn't find any row matching "<span id="searchEmptyQueryText" class="font-semibold text-slate-800"></span>". Try fewer digits or check spelling.
+          </p>
+        </div>
+
+        <div id="searchCardsGrid" class="hidden grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+        </div>
+
+        <div id="searchTableWrapper" class="hidden bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div class="overflow-x-auto max-h-[75vh]">
+            <table class="w-full text-left text-xs sm:text-sm border-collapse">
+              <thead id="searchTableHead" class="bg-slate-100 text-slate-700 sticky top-0 z-10 shadow-[0_1px_0_0_#e2e8f0]">
+              </thead>
+              <tbody id="searchTableBody" class="divide-y divide-slate-100 text-slate-700">
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ========================================== -->
+    <!-- TAB 3: LIVE IN-APP CSV / DATA EDITOR TAB   -->
+    <!-- ========================================== -->
+    <div id="editorView" class="hidden flex flex-col gap-3">
+      
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-indigo-600 animate-pulse"></span>
+              <h2 class="text-base sm:text-lg font-bold text-slate-900">Full-Width CSV Live Editor & Table Cleaner</h2>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+              വരികളോ കോളങ്ങളോ തിരുത്തുക, ആവശ്യമില്ലാത്തവ നീക്കം ചെയ്യുക, അല്ലെങ്കിൽ പുതിയ വരികൾ ചേർക്കുക. ഏതെങ്കിലും സെല്ലിൽ <code class="bg-slate-100 px-1 rounded font-mono font-bold text-slate-700">"</code> എന്ന് നൽകി <strong class="text-emerald-700">Save & Sync to Main Tab</strong> അമർത്തിയാൽ മുകളിലെ വരിയിലെ വിവരം താനേ നിറയും.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2 flex-wrap">
+            <button id="editorCancelBtn" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i>
+              <span>Back to Viewer</span>
+            </button>
+
+            <button id="editorDiscardBtn" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition">
+              <i data-lucide="undo" class="w-4 h-4"></i>
+              <span>Reset Edits</span>
+            </button>
+
+            <button id="editorSaveSyncBtn" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-95 shadow-sm shadow-emerald-200 rounded-xl transition">
+              <i data-lucide="check-check" class="w-4 h-4"></i>
+              <span>Save & Sync to Main Tab</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div class="flex items-center gap-2 flex-wrap">
+            <button id="editorAddRowBtn" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold border border-indigo-200 rounded-lg transition active:scale-95">
+              <i data-lucide="plus" class="w-4 h-4 text-indigo-600"></i>
+              <span>Add New Row</span>
+            </button>
+
+            <button id="editorDeleteSelectedRowsBtn" class="hidden inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold border border-rose-200 rounded-lg transition active:scale-95">
+              <i data-lucide="trash-2" class="w-4 h-4 text-rose-600"></i>
+              <span>Delete Checked Rows (<span id="editorCheckedCount">0</span>)</span>
+            </button>
+
+            <span id="editorStatsLabel" class="text-xs text-slate-500 font-medium ml-2">
+              0 rows ready for editing
+            </span>
+          </div>
+
+          <div class="flex items-center gap-2 text-xs font-medium text-slate-500">
+            <span class="inline-flex items-center gap-1 bg-slate-100 px-2 py-1 rounded-md text-[11px]">
+              <i data-lucide="maximize-2" class="w-3 h-3 text-slate-500"></i>
+              Spacious Cell Mode
+            </span>
+            <span class="text-[11px] text-slate-400">Type " in any cell to auto-fill from above on save</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
+        <div class="overflow-x-auto overflow-y-auto w-full max-h-[85vh] relative">
+          <table id="editorTable" class="w-full text-left text-xs sm:text-sm border-collapse min-w-max">
+            <thead class="bg-slate-100 text-slate-700 sticky top-0 z-20 shadow-[0_1px_0_0_#e2e8f0]">
+              <tr id="editorHeadRow">
+              </tr>
+            </thead>
+            <tbody id="editorBody" class="divide-y divide-slate-100 text-slate-700">
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
+  </main>
+
+  <footer class="bg-white border-t border-slate-200 py-2.5 text-center text-xs text-slate-400">
+    All files, images and edits are processed client-side in your browser for privacy & speed.
+  </footer>
+
+  <!-- Application Logic -->
+  <script>
+    const state = {
+      workbook: null,
+      fileName: '',
+      currentSheetName: '',
+      originalHeaders: [],
+      rawHeaders: [],
+      visibleColumns: new Set(),
+      columnWidths: {},       // { colName: pxWidth }
+      columnAlignments: {},   // { colName: 'left' | 'center' | 'right' | 'justify' }
+      rawRows: [],
+      filteredRows: [],
+      selectedIndices: new Set(),
+      searchQuery: '',
+      sortColumn: null,
+      sortOrder: 'asc',
+      activeCondition: {
+        column: '',
+        operator: 'none',
+        val1: '',
+        val2: ''
+      },
+      dedicatedSearchQuery: '',
+      dedicatedSearchColumn: '__ALL__',
+      searchAllSheets: false,
+      searchDisplayMode: 'cards',
+      dedicatedSearchResults: [],
+      editorWorkingRows: [],
+      editorHeaders: [],
+      editorCheckedRows: new Set(),
+      activeTab: 'viewer',
+      rowIdCounter: 1
+    };
+
+    // DOM Elements
+    const tabBtnViewer = document.getElementById('tabBtnViewer');
+    const tabBtnSearch = document.getElementById('tabBtnSearch');
+    const tabBtnEditor = document.getElementById('tabBtnEditor');
+    const searchTabMatchBadge = document.getElementById('searchTabMatchBadge');
+    const editorTabBadge = document.getElementById('editorTabBadge');
+    const viewerView = document.getElementById('viewerView');
+    const searchView = document.getElementById('searchView');
+    const editorView = document.getElementById('editorView');
+    const openInEditorTabBtn = document.getElementById('openInEditorTabBtn');
+
+    const dropzoneContainer = document.getElementById('dropzoneContainer');
+    const excelFileInput = document.getElementById('excelFileInput');
+    const excelFileInputDirect = document.getElementById('excelFileInputDirect');
+    const imageFileInput = document.getElementById('imageFileInput');
+    const imageFileInputDirect = document.getElementById('imageFileInputDirect');
+    const imageProcessingModal = document.getElementById('imageProcessingModal');
+    const imgPreview = document.getElementById('imgPreview');
+    const batchProgressBadge = document.getElementById('batchProgressBadge');
+    const batchProgressBar = document.getElementById('batchProgressBar');
+    const ocrStatusTitle = document.getElementById('ocrStatusTitle');
+    const ocrStatusDetails = document.getElementById('ocrStatusDetails');
+    const ocrExtractedCount = document.getElementById('ocrExtractedCount');
+    const fileTypeIcon = document.getElementById('fileTypeIcon');
+
+    const fieldSelectorContainer = document.getElementById('fieldSelectorContainer');
+    const fieldSelectorBtn = document.getElementById('fieldSelectorBtn');
+    const fieldSelectorMenu = document.getElementById('fieldSelectorMenu');
+    const fieldSelectorLabel = document.getElementById('fieldSelectorLabel');
+    const fieldSelectAllCb = document.getElementById('fieldSelectAllCb');
+    const resetFieldOrderBtn = document.getElementById('resetFieldOrderBtn');
+    const fieldSelectedCountBadge = document.getElementById('fieldSelectedCountBadge');
+    const fieldCheckboxesList = document.getElementById('fieldCheckboxesList');
+
+    const sheetSelector = document.getElementById('sheetSelector');
+    const statFileName = document.getElementById('statFileName');
+    const statTotalRows = document.getElementById('statTotalRows');
+    const statFilteredRows = document.getElementById('statFilteredRows');
+    const globalSearchInput = document.getElementById('globalSearchInput');
+    const clearSearchBtn = document.getElementById('clearSearchBtn');
+    const resetFiltersBtn = document.getElementById('resetFiltersBtn');
+    const exportCsvBtn = document.getElementById('exportCsvBtn');
+    const exportXlsxBtn = document.getElementById('exportXlsxBtn');
+    const exportPdfBtn = document.getElementById('exportPdfBtn');
+    const pdfOptionsMenu = document.getElementById('pdfOptionsMenu');
+    const pdfOptionsCard = document.getElementById('pdfOptionsCard');
+    const pdfCloseModalBtn = document.getElementById('pdfCloseModalBtn');
+    const pdfCancelModalBtn = document.getElementById('pdfCancelModalBtn');
+    const pdfHeadingInput = document.getElementById('pdfHeadingInput');
+    const pdfIncludeSlNoCb = document.getElementById('pdfIncludeSlNoCb');
+    const pdfOrientationSelect = document.getElementById('pdfOrientationSelect');
+    const pdfWidthScaleRange = document.getElementById('pdfWidthScaleRange');
+    const pdfWidthScaleLabel = document.getElementById('pdfWidthScaleLabel');
+    const pdfPreviewStats = document.getElementById('pdfPreviewStats');
+    const pdfPreviewContainer = document.getElementById('pdfPreviewContainer');
+    const pdfRefreshPreviewBtn = document.getElementById('pdfRefreshPreviewBtn');
+    const pdfConfirmExportBtn = document.getElementById('pdfConfirmExportBtn');
+
+    const apiKeyBtn = document.getElementById('apiKeyBtn');
+    const apiKeyStatusDot = document.getElementById('apiKeyStatusDot');
+    const apiKeyModal = document.getElementById('apiKeyModal');
+    const apiKeyCard = document.getElementById('apiKeyCard');
+    const apiKeyCloseBtn = document.getElementById('apiKeyCloseBtn');
+    const apiKeyInput = document.getElementById('apiKeyInput');
+    const toggleApiKeyVisBtn = document.getElementById('toggleApiKeyVisBtn');
+    const apiKeyClearBtn = document.getElementById('apiKeyClearBtn');
+    const apiKeySaveBtn = document.getElementById('apiKeySaveBtn');
+    let currentPdfBlobUrl = null;
+
+    const copyAllBtn = document.getElementById('copyAllBtn');
+    const copySelectedBtn = document.getElementById('copySelectedBtn');
+    const whatsappMenuBtn = document.getElementById('whatsappMenuBtn');
+    const whatsappMenu = document.getElementById('whatsappMenu');
+    const copyWaTableBtn = document.getElementById('copyWaTableBtn');
+    const copyWaCardBtn = document.getElementById('copyWaCardBtn');
+    const selectedCountBadge = document.getElementById('selectedCountBadge');
+    const selectAllCheckbox = document.getElementById('selectAllCheckbox');
+    const selectionSummaryText = document.getElementById('selectionSummaryText');
+    const selectVisibleBtn = document.getElementById('selectVisibleBtn');
+    const deselectAllBtn = document.getElementById('deselectAllBtn');
+    const tableHeadRow = document.getElementById('tableHeadRow');
+    const tableBody = document.getElementById('tableBody');
+    const noResultsState = document.getElementById('noResultsState');
+    const pageRangeText = document.getElementById('pageRangeText');
+    const totalVisibleCountBadge = document.getElementById('totalVisibleCountBadge');
+    const scrollToTopBtn = document.getElementById('scrollToTopBtn');
+    const toast = document.getElementById('toast');
+    const toastMsg = document.getElementById('toastMsg');
+
+    const toggleConditionBtn = document.getElementById('toggleConditionBtn');
+    const conditionPanel = document.getElementById('conditionPanel');
+    const condColumnSelect = document.getElementById('condColumnSelect');
+    const condOperatorSelect = document.getElementById('condOperatorSelect');
+    const condValueInput = document.getElementById('condValueInput');
+    const condBetweenLabel = document.getElementById('condBetweenLabel');
+    const condValueInput2 = document.getElementById('condValueInput2');
+    const applyConditionBtn = document.getElementById('applyConditionBtn');
+    const clearConditionBtn = document.getElementById('clearConditionBtn');
+    const activeCondBadge = document.getElementById('activeCondBadge');
+    const activeCondText = document.getElementById('activeCondText');
+
+    const dedicatedSearchInput = document.getElementById('dedicatedSearchInput');
+    const clearDedicatedSearchBtn = document.getElementById('clearDedicatedSearchBtn');
+    const searchColumnSelect = document.getElementById('searchColumnSelect');
+    const searchAllSheetsCb = document.getElementById('searchAllSheetsCb');
+    const searchViewCardsBtn = document.getElementById('searchViewCardsBtn');
+    const searchViewTableBtn = document.getElementById('searchViewTableBtn');
+    const searchSummaryText = document.getElementById('searchSummaryText');
+    const searchResultActions = document.getElementById('searchResultActions');
+    const copySearchResultsBtn = document.getElementById('copySearchResultsBtn');
+    const copySearchWaBtn = document.getElementById('copySearchWaBtn');
+    const searchInitialState = document.getElementById('searchInitialState');
+    const searchEmptyState = document.getElementById('searchEmptyState');
+    const searchEmptyQueryText = document.getElementById('searchEmptyQueryText');
+    const searchCardsGrid = document.getElementById('searchCardsGrid');
+    const searchTableWrapper = document.getElementById('searchTableWrapper');
+    const searchTableHead = document.getElementById('searchTableHead');
+    const searchTableBody = document.getElementById('searchTableBody');
+
+    const editorHeadRow = document.getElementById('editorHeadRow');
+    const editorBody = document.getElementById('editorBody');
+    const editorSaveSyncBtn = document.getElementById('editorSaveSyncBtn');
+    const editorCancelBtn = document.getElementById('editorCancelBtn');
+    const editorDiscardBtn = document.getElementById('editorDiscardBtn');
+    const editorAddRowBtn = document.getElementById('editorAddRowBtn');
+    const editorDeleteSelectedRowsBtn = document.getElementById('editorDeleteSelectedRowsBtn');
+    const editorCheckedCount = document.getElementById('editorCheckedCount');
+    const editorStatsLabel = document.getElementById('editorStatsLabel');
+
+    function showNotification(msg) {
+      toastMsg.innerText = msg;
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      toast.classList.add('translate-y-0', 'opacity-100');
+      setTimeout(() => {
+        toast.classList.add('translate-y-20', 'opacity-0');
+        toast.classList.remove('translate-y-0', 'opacity-100');
+      }, 3500);
+    }
+
+    function refreshIcons() {
+      if (window.lucide) {
+        lucide.createIcons();
+      }
+    }
+
+    function getColumnWidth(col) {
+      return state.columnWidths[col] || 160;
+    }
+
+    function getColumnAlign(col) {
+      return state.columnAlignments[col] || 'left';
+    }
+
+    function switchTab(targetTab) {
+      state.activeTab = targetTab;
+
+      [tabBtnViewer, tabBtnSearch, tabBtnEditor].forEach(btn => {
+        btn.classList.remove('border-emerald-600', 'text-emerald-700', 'border-sky-600', 'text-sky-700', 'border-indigo-600', 'text-indigo-700', 'font-semibold');
+        btn.classList.add('border-transparent', 'text-slate-500', 'font-medium');
+      });
+
+      viewerView.classList.add('hidden');
+      searchView.classList.add('hidden');
+      editorView.classList.add('hidden');
+
+      if (targetTab === 'viewer') {
+        tabBtnViewer.classList.add('border-emerald-600', 'text-emerald-700', 'font-semibold');
+        tabBtnViewer.classList.remove('border-transparent', 'text-slate-500', 'font-medium');
+        viewerView.classList.remove('hidden');
+      } else if (targetTab === 'search') {
+        tabBtnSearch.classList.add('border-sky-600', 'text-sky-700', 'font-semibold');
+        tabBtnSearch.classList.remove('border-transparent', 'text-slate-500', 'font-medium');
+        searchView.classList.remove('hidden');
+        setTimeout(() => dedicatedSearchInput.focus(), 50);
+      } else if (targetTab === 'editor') {
+        tabBtnEditor.classList.add('border-indigo-600', 'text-indigo-700', 'font-semibold');
+        tabBtnEditor.classList.remove('border-transparent', 'text-slate-500', 'font-medium');
+        editorView.classList.remove('hidden');
+      }
+      refreshIcons();
+    }
+
+    function getActiveHeaders() {
+      return state.rawHeaders.filter(h => state.visibleColumns.has(h));
+    }
+
+    function moveFieldInRawHeaders(index, direction) {
+      const targetIndex = index + direction;
+      if (targetIndex < 0 || targetIndex >= state.rawHeaders.length) return;
+      const temp = state.rawHeaders[index];
+      state.rawHeaders[index] = state.rawHeaders[targetIndex];
+      state.rawHeaders[targetIndex] = temp;
+
+      populateFieldCheckboxes(state.rawHeaders);
+      renderTable();
+    }
+
+    function moveVisibleField(headerName, direction) {
+      const activeCols = getActiveHeaders();
+      const activeIdx = activeCols.indexOf(headerName);
+      const targetActiveIdx = activeIdx + direction;
+      if (targetActiveIdx < 0 || targetActiveIdx >= activeCols.length) return;
+
+      const neighborHeader = activeCols[targetActiveIdx];
+      const idx1 = state.rawHeaders.indexOf(headerName);
+      const idx2 = state.rawHeaders.indexOf(neighborHeader);
+
+      if (idx1 !== -1 && idx2 !== -1) {
+        const temp = state.rawHeaders[idx1];
+        state.rawHeaders[idx1] = state.rawHeaders[idx2];
+        state.rawHeaders[idx2] = temp;
+
+        populateFieldCheckboxes(state.rawHeaders);
+        renderTable();
+      }
+    }
+
+    function isDittoMark(val) {
+      if (val === null || val === undefined) return false;
+      const s = String(val).trim();
+      return (
+        s === '"' ||
+        s === '”' ||
+        s === '“' ||
+        s === '〃' ||
+        s === "''" ||
+        s === '-do-' ||
+        s.toLowerCase() === 'do' ||
+        s.toLowerCase() === 'ditto'
+      );
+    }
+
+    function applyDittoFillDown(rows, headers) {
+      if (!Array.isArray(rows) || rows.length === 0) return rows;
+      for (let i = 1; i < rows.length; i++) {
+        headers.forEach(h => {
+          const currentVal = rows[i][h];
+          if (isDittoMark(currentVal)) {
+            const prevVal = rows[i - 1][h];
+            if (prevVal !== undefined && prevVal !== null && String(prevVal).trim() !== '') {
+              rows[i][h] = prevVal;
+            }
+          }
+        });
+      }
+      return rows;
+    }
+
+    function sanitizeSheetCell(val) {
+      if (val === null || val === undefined) return '';
+      if (typeof val === 'object') {
+        val = JSON.stringify(val);
+      }
+      const rawStr = String(val)
+        .replace(/[\r\n\t]+/g, ' ')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+      if (isDittoMark(rawStr)) return rawStr;
+      return rawStr.replace(/"/g, "'");
+    }
+
+    function canonicalizeHeaderKey(rawKey) {
+      const cleaned = sanitizeSheetCell(rawKey);
+      const norm = cleaned.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (['sl', 'slno', 'sno', 'sr', 'srno', 'serial', 'serialno', 'no', 'num', 'number'].includes(norm)) {
+        return 'Sl. No';
+      }
+      if (['name', 'fullname', 'participant', 'participantname', 'member', 'membername'].includes(norm)) {
+        return 'Name';
+      }
+      if (['age', 'yrs', 'years'].includes(norm)) {
+        return 'Age';
+      }
+      if (['room', 'roomno', 'rm', 'accommodation'].includes(norm)) {
+        return 'Room';
+      }
+      if (['place', 'location', 'address', 'city', 'parish', 'native'].includes(norm)) {
+        return 'Place';
+      }
+      if (['phone', 'phoneno', 'mobile', 'mobileno', 'contact', 'tel', 'whatsapp'].includes(norm)) {
+        return 'Phone';
+      }
+      return cleaned;
+    }
+
+    function copyTextToClipboard(textToCopy, htmlTable = '') {
+      let handledByListener = false;
+      const onCopy = (e) => {
+        if (e.clipboardData) {
+          e.clipboardData.setData('text/plain', textToCopy);
+          if (htmlTable) {
+            e.clipboardData.setData('text/html', htmlTable);
+          }
+          e.preventDefault();
+          handledByListener = true;
+        }
+      };
+
+      document.addEventListener('copy', onCopy);
+      const textArea = document.createElement("textarea");
+      textArea.value = textToCopy;
+      textArea.setAttribute('readonly', '');
+      textArea.style.position = "fixed";
+      textArea.style.top = "-9999px";
+      textArea.style.left = "-9999px";
+      document.body.appendChild(textArea);
+      textArea.focus();
+      textArea.select();
+      let success = false;
+      try {
+        success = document.execCommand('copy') || handledByListener;
+      } catch (err) {
+        console.error("Copy failed:", err);
+      }
+      document.body.removeChild(textArea);
+      document.removeEventListener('copy', onCopy);
+      return success;
+    }
+
+    function formatRowsAsHtmlTable(headers, rows) {
+      const theadCells = headers.map(h => `<th>${escapeHtml(sanitizeSheetCell(h))}</th>`).join('');
+      const bodyRows = rows.map(row => {
+        const tds = headers.map(h => `<td>${escapeHtml(sanitizeSheetCell(row[h] !== undefined ? row[h] : ''))}</td>`).join('');
+        return `<tr>${tds}</tr>`;
+      }).join('');
+      return `<table><thead><tr>${theadCells}</tr></thead><tbody>${bodyRows}</tbody></table>`;
+    }
+
+    function formatRowsAsTSV(headers, rows) {
+      const cleanHeaders = headers.map(h => sanitizeSheetCell(h));
+      const lines = [cleanHeaders.join('\t')];
+      rows.forEach(row => {
+        const line = headers.map(header => sanitizeSheetCell(row[header] !== undefined ? row[header] : ''));
+        lines.push(line.join('\t'));
+      });
+      return lines.join('\n');
+    }
+
+    function formatRowsAsWhatsAppTable(headers, rows) {
+      if (!rows.length || !headers.length) return '';
+      const colWidths = headers.map(header => {
+        let maxLen = sanitizeSheetCell(header).length;
+        rows.forEach(r => {
+          const valStr = sanitizeSheetCell(r[header] !== undefined && r[header] !== null ? r[header] : '');
+          if (valStr.length > maxLen) {
+            maxLen = Math.min(valStr.length, 24);
+          }
+        });
+        return Math.max(maxLen, 4);
+      });
+
+      const pad = (str, len) => {
+        str = sanitizeSheetCell(str);
+        if (str.length > len) return str.substring(0, len - 1) + '…';
+        return str + ' '.repeat(len - str.length);
+      };
+
+      const headerLine = headers.map((h, i) => pad(h, colWidths[i])).join(' | ');
+      const separatorLine = colWidths.map(w => '-'.repeat(w)).join('-+-');
+
+      const dataLines = rows.map(r => {
+        return headers.map((h, i) => {
+          const val = r[h] !== undefined && r[h] !== null ? r[h] : '';
+          return pad(val, colWidths[i]);
+        }).join(' | ');
+      });
+
+      return '```\n' + [headerLine, separatorLine, ...dataLines].join('\n') + '\n```';
+    }
+
+    function formatRowsAsWhatsAppCards(headers, rows) {
+      if (!rows.length || !headers.length) return '';
+      return rows.map((row, index) => {
+        const itemLines = headers.map(h => {
+          const val = sanitizeSheetCell(row[h]);
+          return `*${h}:* ${val !== '' ? val : '-'}`;
+        }).join('\n');
+        const sheetTag = row.__sheetName ? ` _(${row.__sheetName})_` : '';
+        return `*Result #${index + 1}*${sheetTag}\n${itemLines}`;
+      }).join('\n\n-------------------------\n\n');
+    }
+
+    function processWorkbook(workbook, fileName) {
+      state.workbook = workbook;
+      state.fileName = fileName;
+
+      sheetSelector.innerHTML = '';
+      workbook.SheetNames.forEach(sheetName => {
+        const option = document.createElement('option');
+        option.value = sheetName;
+        option.textContent = sheetName;
+        sheetSelector.appendChild(option);
+      });
+
+      state.currentSheetName = workbook.SheetNames[0];
+      sheetSelector.value = state.currentSheetName;
+      loadSheetData(state.currentSheetName);
+
+      dropzoneContainer.classList.add('hidden');
+      switchTab('viewer');
+      statFileName.textContent = state.fileName;
+    }
+
+    function loadSheetData(sheetName) {
+      state.currentSheetName = sheetName;
+      const worksheet = state.workbook.Sheets[sheetName];
+      const jsonData = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+
+      if (!jsonData || jsonData.length === 0) {
+        showNotification("No data found in this sheet!");
+        state.originalHeaders = [];
+        state.rawHeaders = [];
+        state.visibleColumns.clear();
+        state.rawRows = [];
+        state.filteredRows = [];
+        state.selectedIndices.clear();
+        renderTable();
+        populateSearchColumnOptions([]);
+        runDedicatedSearch();
+        return;
+      }
+
+      const headers = [];
+      jsonData.forEach(row => {
+        Object.keys(row).forEach(key => {
+          if (key !== '__rowId' && key !== '__sheetName' && !headers.includes(key)) headers.push(key);
+        });
+      });
+
+      state.rowIdCounter = 1;
+      state.rawRows = jsonData.map(row => {
+        const rowCopy = {};
+        headers.forEach(h => {
+          rowCopy[h] = sanitizeSheetCell(row[h] !== undefined ? row[h] : '');
+        });
+        rowCopy.__rowId = state.rowIdCounter++;
+        rowCopy.__sheetName = sheetName;
+        return rowCopy;
+      });
+
+      state.rawRows = applyDittoFillDown(state.rawRows, headers);
+
+      state.originalHeaders = [...headers];
+      state.rawHeaders = [...headers];
+      state.visibleColumns = new Set(headers);
+      state.columnWidths = {};
+      state.columnAlignments = {};
+      state.sortColumn = null;
+      state.sortOrder = 'asc';
+      state.selectedIndices.clear();
+
+      populateFieldCheckboxes(state.rawHeaders);
+      populateSearchColumnOptions(state.rawHeaders);
+      clearConditionRule(false);
+      applyFilterAndRender();
+      runDedicatedSearch();
+    }
+
+    function populateSearchColumnOptions(headers) {
+      const currentVal = searchColumnSelect.value;
+      searchColumnSelect.innerHTML = '<option value="__ALL__">Search in All Columns</option>';
+      headers.forEach(h => {
+        const opt = document.createElement('option');
+        opt.value = h;
+        opt.textContent = `Column: ${h}`;
+        searchColumnSelect.appendChild(opt);
+      });
+      if (headers.includes(currentVal)) {
+        searchColumnSelect.value = currentVal;
+      } else {
+        searchColumnSelect.value = '__ALL__';
+        state.dedicatedSearchColumn = '__ALL__';
+      }
+    }
+
+    function populateFieldCheckboxes(headers) {
+      fieldCheckboxesList.innerHTML = '';
+      condColumnSelect.innerHTML = '';
+
+      headers.forEach((header, idx) => {
+        const rowDiv = document.createElement('div');
+        rowDiv.className = 'flex items-center justify-between gap-1 px-2 py-1.5 hover:bg-slate-100 rounded-lg transition group';
+
+        const label = document.createElement('label');
+        label.className = 'flex items-center gap-2 cursor-pointer select-none text-slate-700 flex-1 min-w-0';
+        
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.value = header;
+        cb.checked = state.visibleColumns.has(header);
+        cb.className = 'field-item-cb w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500 cursor-pointer shrink-0';
+        
+        cb.addEventListener('change', (e) => {
+          if (e.target.checked) {
+            state.visibleColumns.add(header);
+          } else {
+            state.visibleColumns.delete(header);
+          }
+          updateFieldSelectorUI();
+          applyFilterAndRender();
+        });
+
+        const span = document.createElement('span');
+        span.className = 'truncate font-medium';
+        span.title = header;
+        span.textContent = header;
+
+        label.appendChild(cb);
+        label.appendChild(span);
+
+        const orderControls = document.createElement('div');
+        orderControls.className = 'flex items-center gap-0.5 shrink-0';
+
+        const upBtn = document.createElement('button');
+        upBtn.type = 'button';
+        upBtn.title = 'Move Up (Left in table)';
+        upBtn.disabled = idx === 0;
+        upBtn.className = `p-1 rounded transition ${idx === 0 ? 'text-slate-300 cursor-not-allowed' : 'text-slate-500 hover:text-emerald-700 hover:bg-emerald-100'}`;
+        upBtn.innerHTML = '<i data-lucide="chevron-up" class="w-3.5 h-3.5"></i>';
+        upBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          moveFieldInRawHeaders(idx, -1);
+        });
+
+        const downBtn = document.createElement('button');
+        downBtn.type = 'button';
+        downBtn.title = 'Move Down (Right in table)';
+        downBtn.disabled = idx === headers.length - 1;
+        downBtn.className = `p-1 rounded transition ${idx === headers.length - 1 ? 'text-slate-300 cursor-not-allowed' : 'text-slate-500 hover:text-emerald-700 hover:bg-emerald-100'}`;
+        downBtn.innerHTML = '<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>';
+        downBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          moveFieldInRawHeaders(idx, 1);
+        });
+
+        orderControls.appendChild(upBtn);
+        orderControls.appendChild(downBtn);
+
+        rowDiv.appendChild(label);
+        rowDiv.appendChild(orderControls);
+        fieldCheckboxesList.appendChild(rowDiv);
+
+        const condOpt = document.createElement('option');
+        condOpt.value = header;
+        condOpt.textContent = header;
+        condColumnSelect.appendChild(condOpt);
+      });
+
+      updateFieldSelectorUI();
+      refreshIcons();
+    }
+
+    function updateFieldSelectorUI() {
+      const total = state.rawHeaders.length;
+      const selected = state.visibleColumns.size;
+
+      if (total === 0 || selected === total) {
+        fieldSelectAllCb.checked = true;
+        fieldSelectAllCb.indeterminate = false;
+        fieldSelectorLabel.textContent = 'All Fields (Default)';
+        fieldSelectedCountBadge.textContent = 'All';
+      } else if (selected === 0) {
+        fieldSelectAllCb.checked = false;
+        fieldSelectAllCb.indeterminate = false;
+        fieldSelectorLabel.textContent = 'No Fields Selected';
+        fieldSelectedCountBadge.textContent = '0';
+      } else {
+        fieldSelectAllCb.checked = false;
+        fieldSelectAllCb.indeterminate = true;
+        fieldSelectorLabel.textContent = `${selected} of ${total} Fields`;
+        fieldSelectedCountBadge.textContent = `${selected}/${total}`;
+      }
+    }
+
+    function parseQuickCondition(query) {
+      const trimmed = query.trim();
+      const matchRange = trimmed.match(/^(\d+(?:\.\d+)?)\s*(?:\.\.|\-)\s*(\d+(?:\.\d+)?)$/);
+      if (matchRange) {
+        return { op: 'between', v1: parseFloat(matchRange[1]), v2: parseFloat(matchRange[2]) };
+      }
+
+      const matchComp = trimmed.match(/^(\>\=|\<\=|\>|\<|\=\=|\=|\!\=)\s*(\S+)$/);
+      if (matchComp) {
+        let op = matchComp[1];
+        if (op === '>=') op = 'gte';
+        else if (op === '<=') op = 'lte';
+        else if (op === '>') op = 'gt';
+        else if (op === '<') op = 'lt';
+        else if (op === '=' || op === '==') op = 'eq';
+        else if (op === '!=') op = 'neq';
+
+        const numVal = parseFloat(matchComp[2]);
+        const val = isNaN(numVal) ? matchComp[2].toLowerCase() : numVal;
+        return { op: op, v1: val };
+      }
+      return null;
+    }
+
+    function evaluateCondition(cellValue, op, v1, v2) {
+      if (cellValue === undefined || cellValue === null) return false;
+
+      const numCell = Number(cellValue);
+      const isNum = !isNaN(numCell) && cellValue !== '';
+      const numV1 = Number(v1);
+      const isV1Num = !isNaN(numV1);
+
+      if (op === 'between') {
+        const numV2 = Number(v2);
+        if (isNum && isV1Num && !isNaN(numV2)) {
+          const min = Math.min(numV1, numV2);
+          const max = Math.max(numV1, numV2);
+          return numCell >= min && numCell <= max;
+        }
+        return false;
+      }
+
+      if (isNum && isV1Num) {
+        switch (op) {
+          case 'gte': return numCell >= numV1;
+          case 'gt':  return numCell > numV1;
+          case 'lte': return numCell <= numV1;
+          case 'lt':  return numCell < numV1;
+          case 'eq':  return numCell === numV1;
+          case 'neq': return numCell !== numV1;
+        }
+      } else {
+        const strCell = String(cellValue).toLowerCase().trim();
+        const strV1 = String(v1).toLowerCase().trim();
+        switch (op) {
+          case 'gte': return strCell.localeCompare(strV1) >= 0;
+          case 'gt':  return strCell.localeCompare(strV1) > 0;
+          case 'lte': return strCell.localeCompare(strV1) <= 0;
+          case 'lt':  return strCell.localeCompare(strV1) < 0;
+          case 'eq':  return strCell === strV1;
+          case 'neq': return strCell !== strV1;
+        }
+      }
+
+      return false;
+    }
+
+    function doesCellMatchQuery(cellValue, rawQuery) {
+      if (cellValue === undefined || cellValue === null) return false;
+      const strVal = String(cellValue);
+      const lowerVal = strVal.toLowerCase();
+      const lowerQuery = rawQuery.toLowerCase().trim();
+
+      if (!lowerQuery) return false;
+      if (lowerVal.includes(lowerQuery)) return true;
+
+      const compactQuery = lowerQuery.replace(/[\s\-\(\)\+]/g, '');
+      if (compactQuery.length >= 2) {
+        const compactVal = lowerVal.replace(/[\s\-\(\)\+]/g, '');
+        if (compactVal.includes(compactQuery)) return true;
+      }
+
+      return false;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function highlightMatch(text, query) {
+      const safeText = escapeHtml(text !== undefined && text !== null ? text : '');
+      if (!query || !safeText || parseQuickCondition(query)) return safeText;
+      const trimmed = query.trim();
+      if (!trimmed) return safeText;
+
+      const escapedQuery = escapeHtml(trimmed).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`(${escapedQuery})`, 'gi');
+      if (regex.test(safeText)) {
+        return safeText.replace(regex, '<mark class="highlight">$1</mark>');
+      }
+
+      if (doesCellMatchQuery(text, trimmed)) {
+        return `<mark class="highlight">${safeText}</mark>`;
+      }
+      return safeText;
+    }
+
+    function applyFilterAndRender() {
+      const rawQuery = state.searchQuery.trim();
+      const activeCols = getActiveHeaders();
+      const quickCond = parseQuickCondition(rawQuery);
+
+      let rows = [...state.rawRows];
+
+      if (quickCond) {
+        rows = rows.filter(row => activeCols.some(h => evaluateCondition(row[h], quickCond.op, quickCond.v1, quickCond.v2)));
+      } else if (rawQuery) {
+        rows = rows.filter(row => activeCols.some(h => doesCellMatchQuery(row[h], rawQuery)));
+      }
+
+      const cond = state.activeCondition;
+      if (cond && cond.operator !== 'none' && cond.val1 !== '') {
+        rows = rows.filter(row => evaluateCondition(row[cond.column], cond.operator, cond.val1, cond.val2));
+      }
+
+      state.filteredRows = rows;
+
+      if (state.sortColumn && state.visibleColumns.has(state.sortColumn)) {
+        const col = state.sortColumn;
+        const order = state.sortOrder === 'asc' ? 1 : -1;
+        state.filteredRows.sort((a, b) => {
+          const valA = (a[col] !== undefined && a[col] !== null) ? String(a[col]).trim() : '';
+          const valB = (b[col] !== undefined && b[col] !== null) ? String(b[col]).trim() : '';
+
+          const numA = Number(valA);
+          const numB = Number(valB);
+          if (!isNaN(numA) && !isNaN(numB) && valA !== '' && valB !== '') {
+            return (numA - numB) * order;
+          }
+          return valA.localeCompare(valB, undefined, { numeric: true, sensitivity: 'base' }) * order;
+        });
+      }
+
+      state.selectedIndices.clear();
+
+      statTotalRows.textContent = state.rawRows.length.toLocaleString();
+      statFilteredRows.textContent = state.filteredRows.length.toLocaleString();
+
+      updateSelectionUI();
+      renderTable();
+    }
+
+    function clearConditionRule(shouldRender = true) {
+      state.activeCondition = { column: '', operator: 'none', val1: '', val2: '' };
+      condOperatorSelect.value = 'none';
+      condValueInput.value = '';
+      condValueInput2.value = '';
+      condBetweenLabel.classList.add('hidden');
+      condValueInput2.classList.add('hidden');
+      activeCondBadge.classList.add('hidden');
+
+      if (shouldRender) {
+        applyFilterAndRender();
+        showNotification("Condition filter cleared");
+      }
+    }
+
+    function updateSelectionUI() {
+      const totalFiltered = state.filteredRows.length;
+      const count = state.selectedIndices.size;
+      selectedCountBadge.textContent = count;
+      selectionSummaryText.textContent = `${count} of ${totalFiltered} selected`;
+
+      if (count > 0) {
+        copySelectedBtn.classList.remove('hidden');
+      } else {
+        copySelectedBtn.classList.add('hidden');
+      }
+
+      if (totalFiltered > 0 && count === totalFiltered) {
+        selectAllCheckbox.checked = true;
+        selectAllCheckbox.indeterminate = false;
+      } else if (count > 0) {
+        selectAllCheckbox.checked = false;
+        selectAllCheckbox.indeterminate = true;
+      } else {
+        selectAllCheckbox.checked = false;
+        selectAllCheckbox.indeterminate = false;
+      }
+    }
+
+    function toggleRowSelection(index, checked) {
+      if (checked) {
+        state.selectedIndices.add(index);
+      } else {
+        state.selectedIndices.delete(index);
+      }
+      updateSelectionUI();
+      
+      const rowElem = document.getElementById(`table-row-${index}`);
+      if (rowElem) {
+        if (checked) rowElem.classList.add('bg-emerald-50');
+        else rowElem.classList.remove('bg-emerald-50');
+      }
+    }
+
+    function selectAllVisible(select = true) {
+      state.selectedIndices.clear();
+      if (select) {
+        state.filteredRows.forEach((_, i) => state.selectedIndices.add(i));
+      }
+      updateSelectionUI();
+
+      document.querySelectorAll('.row-checkbox').forEach(cb => { cb.checked = select; });
+      document.querySelectorAll('.data-row').forEach(row => {
+        if (select) row.classList.add('bg-emerald-50');
+        else row.classList.remove('bg-emerald-50');
+      });
+    }
+
+    function startColumnResize(e, col, thElement, colIdx) {
+      e.preventDefault();
+      e.stopPropagation();
+
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const startWidth = thElement.offsetWidth;
+      const resizerEl = e.currentTarget;
+      resizerEl.classList.add('resizing');
+
+      const onMove = (moveEvent) => {
+        const currentX = moveEvent.touches ? moveEvent.touches[0].clientX : moveEvent.clientX;
+        const newWidth = Math.max(75, startWidth + (currentX - clientX));
+        state.columnWidths[col] = newWidth;
+        thElement.style.width = `${newWidth}px`;
+        thElement.style.minWidth = `${newWidth}px`;
+        thElement.style.maxWidth = `${newWidth}px`;
+
+        const bodyCells = tableBody.querySelectorAll(`td[data-col-idx="${colIdx}"]`);
+        bodyCells.forEach(td => {
+          td.style.width = `${newWidth}px`;
+          td.style.minWidth = `${newWidth}px`;
+          td.style.maxWidth = `${newWidth}px`;
+        });
+      };
+
+      const onUp = () => {
+        resizerEl.classList.remove('resizing');
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+        document.removeEventListener('touchmove', onMove);
+        document.removeEventListener('touchend', onUp);
+      };
+
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+      document.addEventListener('touchmove', onMove, { passive: false });
+      document.addEventListener('touchend', onUp);
+    }
+
+    function setColumnAlignment(col, align) {
+      state.columnAlignments[col] = align;
+      renderTable();
+    }
+
+    function adjustColumnWidth(col, delta) {
+      const current = getColumnWidth(col);
+      state.columnWidths[col] = Math.max(60, Math.min(800, current + delta));
+      renderTable();
+    }
+
+    function renderTable() {
+      tableHeadRow.innerHTML = '';
+      const activeCols = getActiveHeaders();
+      const dataTableEl = document.getElementById('dataTable');
+      if (dataTableEl) {
+        const totalTableWidth = 40 + 48 + activeCols.reduce((sum, col) => sum + getColumnWidth(col), 0);
+        dataTableEl.style.width = `${totalTableWidth}px`;
+      }
+      
+      const thCheck = document.createElement('th');
+      thCheck.style.width = '40px';
+      thCheck.style.minWidth = '40px';
+      thCheck.className = 'py-3 px-2 font-semibold text-xs text-slate-500 uppercase tracking-wider text-center sticky top-0 bg-slate-100 z-10';
+      thCheck.innerHTML = `<span class="sr-only">Select</span>`;
+      tableHeadRow.appendChild(thCheck);
+
+      const thIndex = document.createElement('th');
+      thIndex.style.width = '48px';
+      thIndex.style.minWidth = '48px';
+      thIndex.className = 'py-3 px-2 font-semibold text-xs text-slate-500 uppercase tracking-wider text-center sticky top-0 bg-slate-100 z-10';
+      thIndex.textContent = '#';
+      tableHeadRow.appendChild(thIndex);
+
+      activeCols.forEach((col, colIdx) => {
+        const colWidth = getColumnWidth(col);
+        const colAlign = getColumnAlign(col);
+
+        const th = document.createElement('th');
+        th.style.width = `${colWidth}px`;
+        th.style.minWidth = `${colWidth}px`;
+        th.style.maxWidth = `${colWidth}px`;
+        th.style.textAlign = colAlign;
+        th.className = 'relative py-2 px-3 font-semibold text-xs text-slate-700 tracking-wide uppercase select-none group sticky top-0 bg-slate-100 z-10 border-l border-slate-200/70 align-top';
+        
+        const isSorted = state.sortColumn === col;
+        let iconName = 'chevrons-up-down';
+        let iconColor = 'text-slate-400 group-hover:text-slate-600';
+        
+        if (isSorted) {
+          iconName = state.sortOrder === 'asc' ? 'chevron-up' : 'chevron-down';
+          iconColor = 'text-emerald-600';
+        }
+
+        const headerContainer = document.createElement('div');
+        headerContainer.className = 'flex flex-col gap-1.5 pr-1';
+
+        // Top row: Title + Sort + Move Left/Right
+        const topRow = document.createElement('div');
+        topRow.className = 'flex items-center justify-between gap-1';
+
+        const sortArea = document.createElement('div');
+        sortArea.className = 'flex items-center gap-1 cursor-pointer hover:text-emerald-700 py-0.5 rounded transition flex-1 min-w-0';
+        sortArea.innerHTML = `
+          <span class="truncate" title="${escapeHtml(col)}">${escapeHtml(col)}</span>
+          <i data-lucide="${iconName}" class="w-3.5 h-3.5 shrink-0 ${iconColor}"></i>
+        `;
+        sortArea.addEventListener('click', () => {
+          if (state.sortColumn === col) {
+            state.sortOrder = state.sortOrder === 'asc' ? 'desc' : 'asc';
+          } else {
+            state.sortColumn = col;
+            state.sortOrder = 'asc';
+          }
+          applyFilterAndRender();
+        });
+
+        const moveGroup = document.createElement('div');
+        moveGroup.className = 'flex items-center gap-0.5 shrink-0 opacity-60 group-hover:opacity-100 transition';
+
+        const leftBtn = document.createElement('button');
+        leftBtn.type = 'button';
+        leftBtn.title = 'Move column left';
+        leftBtn.disabled = colIdx === 0;
+        leftBtn.className = `p-0.5 rounded ${colIdx === 0 ? 'text-slate-300 cursor-not-allowed' : 'text-slate-500 hover:text-emerald-700 hover:bg-slate-200'}`;
+        leftBtn.innerHTML = '<i data-lucide="chevron-left" class="w-3 h-3"></i>';
+        leftBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          moveVisibleField(col, -1);
+        });
+
+        const rightBtn = document.createElement('button');
+        rightBtn.type = 'button';
+        rightBtn.title = 'Move column right';
+        rightBtn.disabled = colIdx === activeCols.length - 1;
+        rightBtn.className = `p-0.5 rounded ${colIdx === activeCols.length - 1 ? 'text-slate-300 cursor-not-allowed' : 'text-slate-500 hover:text-emerald-700 hover:bg-slate-200'}`;
+        rightBtn.innerHTML = '<i data-lucide="chevron-right" class="w-3 h-3"></i>';
+        rightBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          moveVisibleField(col, 1);
+        });
+
+        moveGroup.appendChild(leftBtn);
+        moveGroup.appendChild(rightBtn);
+        topRow.appendChild(sortArea);
+        topRow.appendChild(moveGroup);
+
+        // Bottom row: Alignment / Justify buttons (L | C | R | J) + Width (- / +)
+        const alignRow = document.createElement('div');
+        alignRow.className = 'flex items-center justify-between gap-1';
+
+        const alignGroup = document.createElement('div');
+        alignGroup.className = 'flex items-center gap-0.5';
+        const alignOptions = [
+          { key: 'left', label: 'L', title: 'Align Left' },
+          { key: 'center', label: 'C', title: 'Align Center' },
+          { key: 'right', label: 'R', title: 'Align Right' },
+          { key: 'justify', label: 'J', title: 'Justify' }
+        ];
+        alignOptions.forEach(opt => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.title = opt.title;
+          btn.textContent = opt.label;
+          const isActive = colAlign === opt.key;
+          btn.className = `px-1.5 py-0.5 text-[9px] font-bold rounded transition leading-none ${
+            isActive
+              ? 'bg-emerald-600 text-white shadow-xs'
+              : 'bg-white text-slate-500 hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200'
+          }`;
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            setColumnAlignment(col, opt.key);
+          });
+          alignGroup.appendChild(btn);
+        });
+
+        const widthGroup = document.createElement('div');
+        widthGroup.className = 'flex items-center gap-0.5';
+
+        const shrinkBtn = document.createElement('button');
+        shrinkBtn.type = 'button';
+        shrinkBtn.title = 'Decrease column width';
+        shrinkBtn.textContent = '−';
+        shrinkBtn.className = 'px-1.5 py-0.5 text-[10px] font-bold rounded bg-white text-slate-600 hover:bg-rose-50 hover:text-rose-700 border border-slate-200 leading-none transition';
+        shrinkBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          adjustColumnWidth(col, -25);
+        });
+
+        const expandBtn = document.createElement('button');
+        expandBtn.type = 'button';
+        expandBtn.title = 'Increase column width';
+        expandBtn.textContent = '+';
+        expandBtn.className = 'px-1.5 py-0.5 text-[10px] font-bold rounded bg-white text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200 leading-none transition';
+        expandBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          adjustColumnWidth(col, 25);
+        });
+
+        widthGroup.appendChild(shrinkBtn);
+        widthGroup.appendChild(expandBtn);
+
+        alignRow.appendChild(alignGroup);
+        alignRow.appendChild(widthGroup);
+
+        headerContainer.appendChild(topRow);
+        headerContainer.appendChild(alignRow);
+        th.appendChild(headerContainer);
+
+        // Resize handle on the right edge
+        const resizer = document.createElement('div');
+        resizer.className = 'col-resizer';
+        resizer.title = 'Drag to resize column width';
+        resizer.addEventListener('mousedown', (e) => startColumnResize(e, col, th, colIdx));
+        resizer.addEventListener('touchstart', (e) => startColumnResize(e, col, th, colIdx), { passive: false });
+        th.appendChild(resizer);
+
+        tableHeadRow.appendChild(th);
+      });
+
+      tableBody.innerHTML = '';
+      const total = state.filteredRows.length;
+
+      if (activeCols.length === 0) {
+        noResultsState.classList.remove('hidden');
+        pageRangeText.textContent = 'No fields selected';
+        totalVisibleCountBadge.textContent = '0 fields';
+      } else if (total === 0) {
+        noResultsState.classList.remove('hidden');
+        pageRangeText.textContent = 'No matching rows available';
+        totalVisibleCountBadge.textContent = '0 rows';
+      } else {
+        noResultsState.classList.add('hidden');
+        pageRangeText.textContent = `Showing all ${total.toLocaleString()} rows (${activeCols.length} fields)`;
+        totalVisibleCountBadge.textContent = `${total} rows visible`;
+
+        const currentQuery = state.searchQuery.trim();
+
+        state.filteredRows.forEach((row, i) => {
+          const isSelected = state.selectedIndices.has(i);
+          const tr = document.createElement('tr');
+          tr.id = `table-row-${i}`;
+          tr.className = `data-row transition duration-100 border-b border-slate-100 hover:bg-emerald-50/50 ${isSelected ? 'bg-emerald-50' : ''}`;
+
+          const tdCheck = document.createElement('td');
+          tdCheck.className = 'py-2.5 px-2 text-center';
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = isSelected;
+          cb.className = 'row-checkbox w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500 cursor-pointer';
+          cb.addEventListener('change', (e) => toggleRowSelection(i, e.target.checked));
+          tdCheck.appendChild(cb);
+          tr.appendChild(tdCheck);
+
+          const tdIdx = document.createElement('td');
+          tdIdx.className = 'py-2.5 px-2 text-xs text-slate-400 text-center font-mono';
+          tdIdx.textContent = (i + 1);
+          tr.appendChild(tdIdx);
+
+          activeCols.forEach((col, colIdx) => {
+            const colWidth = getColumnWidth(col);
+            const colAlign = getColumnAlign(col);
+            const td = document.createElement('td');
+            td.setAttribute('data-col-idx', colIdx);
+            td.style.width = `${colWidth}px`;
+            td.style.minWidth = `${colWidth}px`;
+            td.style.maxWidth = `${colWidth}px`;
+            td.style.textAlign = colAlign;
+            td.className = `py-2.5 px-3 text-xs sm:text-sm text-slate-800 border-l border-slate-100 ${
+              colAlign === 'justify' ? 'whitespace-normal break-words' : 'whitespace-normal break-words'
+            }`;
+            const cellValue = row[col] !== undefined ? row[col] : '';
+
+            if (currentQuery) {
+              td.innerHTML = highlightMatch(cellValue, currentQuery);
+            } else {
+              td.textContent = cellValue;
+            }
+
+            tr.appendChild(td);
+          });
+
+          tableBody.appendChild(tr);
+        });
+      }
+
+      refreshIcons();
+    }
+
+    // ==========================================
+    // DEDICATED SMART SEARCH TAB LOGIC
+    // ==========================================
+    function getSearchSourcePool() {
+      if (state.searchAllSheets && state.workbook && state.workbook.SheetNames.length > 1) {
+        const allPool = [];
+        state.workbook.SheetNames.forEach(sName => {
+          if (sName === state.currentSheetName) {
+            state.rawRows.forEach(r => allPool.push({ ...r, __sheetName: sName }));
+          } else {
+            const ws = state.workbook.Sheets[sName];
+            const rows = XLSX.utils.sheet_to_json(ws, { defval: "" });
+            rows.forEach((r, idx) => {
+              allPool.push({ ...r, __sheetName: sName, __sheetRowNum: idx + 1 });
+            });
+          }
+        });
+        return allPool;
+      }
+
+      return state.rawRows.map((r, idx) => ({
+        ...r,
+        __sheetName: state.currentSheetName || 'Sheet1',
+        __sheetRowNum: idx + 1
+      }));
+    }
+
+    function runDedicatedSearch() {
+      const query = state.dedicatedSearchQuery.trim();
+      const targetCol = state.dedicatedSearchColumn;
+
+      if (!query) {
+        state.dedicatedSearchResults = [];
+        searchTabMatchBadge.classList.add('hidden');
+        searchResultActions.classList.add('hidden');
+        searchInitialState.classList.remove('hidden');
+        searchEmptyState.classList.add('hidden');
+        searchCardsGrid.classList.add('hidden');
+        searchTableWrapper.classList.add('hidden');
+        searchSummaryText.textContent = state.rawRows.length > 0
+          ? `Ready to search ${state.rawRows.length.toLocaleString()} records`
+          : 'Upload an Excel/CSV file or scan an image first';
+        return;
+      }
+
+      const pool = getSearchSourcePool();
+      const matches = [];
+
+      pool.forEach((row, index) => {
+        const rowKeys = Object.keys(row).filter(k => !k.startsWith('__'));
+        const colsToSearch = targetCol === '__ALL__' ? rowKeys : [targetCol];
+        const matchedCols = [];
+
+        colsToSearch.forEach(col => {
+          if (doesCellMatchQuery(row[col], query)) {
+            matchedCols.push(col);
+          }
+        });
+
+        if (matchedCols.length > 0) {
+          matches.push({
+            row,
+            matchedCols,
+            sheetName: row.__sheetName || state.currentSheetName,
+            rowNumber: row.__sheetRowNum || (index + 1)
+          });
+        }
+      });
+
+      state.dedicatedSearchResults = matches;
+
+      searchTabMatchBadge.textContent = matches.length;
+      searchTabMatchBadge.classList.remove('hidden');
+      searchInitialState.classList.add('hidden');
+
+      if (matches.length === 0) {
+        searchResultActions.classList.add('hidden');
+        searchCardsGrid.classList.add('hidden');
+        searchTableWrapper.classList.add('hidden');
+        searchEmptyState.classList.remove('hidden');
+        searchEmptyQueryText.textContent = query;
+        searchSummaryText.textContent = `0 matches found for "${query}"`;
+        refreshIcons();
+        return;
+      }
+
+      searchEmptyState.classList.add('hidden');
+      searchResultActions.classList.remove('hidden');
+      searchSummaryText.textContent = `Found ${matches.length} matching ${matches.length === 1 ? 'record' : 'records'} for "${query}"`;
+
+      if (state.searchDisplayMode === 'cards') {
+        searchTableWrapper.classList.add('hidden');
+        searchCardsGrid.classList.remove('hidden');
+        renderSearchCards(matches, query);
+      } else {
+        searchCardsGrid.classList.add('hidden');
+        searchTableWrapper.classList.remove('hidden');
+        renderSearchResultsTable(matches, query);
+      }
+
+      refreshIcons();
+    }
+
+    function renderSearchCards(matches, query) {
+      searchCardsGrid.innerHTML = '';
+
+      matches.forEach((item, idx) => {
+        const { row, matchedCols, sheetName, rowNumber } = item;
+        const headers = Object.keys(row).filter(k => !k.startsWith('__'));
+
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-2xl border border-slate-200 hover:border-sky-300 shadow-xs hover:shadow-md transition p-4 flex flex-col justify-between gap-3';
+
+        const headerDiv = document.createElement('div');
+        headerDiv.className = 'flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100';
+        headerDiv.innerHTML = `
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="px-2 py-0.5 rounded-md bg-sky-600 text-white text-xs font-bold shrink-0">#${idx + 1}</span>
+            <span class="text-xs font-semibold text-slate-500 truncate">Row ${rowNumber}${state.searchAllSheets ? ` • ${escapeHtml(sheetName)}` : ''}</span>
+          </div>
+          <button type="button" class="copy-single-card-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-sky-50 text-slate-600 hover:text-sky-700 text-[11px] font-semibold transition" title="Copy this record">
+            <i data-lucide="copy" class="w-3 h-3"></i>
+            <span>Copy</span>
+          </button>
+        `;
+
+        const copyBtn = headerDiv.querySelector('.copy-single-card-btn');
+        copyBtn.addEventListener('click', () => {
+          const textLines = headers.map(h => `${h}: ${row[h] !== undefined && row[h] !== '' ? sanitizeSheetCell(row[h]) : '-'}`).join('\n');
+          if (copyTextToClipboard(textLines)) {
+            showNotification(`Copied Record #${idx + 1} to clipboard!`);
+          }
+        });
+
+        const bodyDiv = document.createElement('div');
+        bodyDiv.className = 'space-y-2 text-xs sm:text-sm';
+
+        headers.forEach(col => {
+          const val = row[col] !== undefined && row[col] !== null && row[col] !== '' ? row[col] : '-';
+          const isMatchedField = matchedCols.includes(col);
+
+          const fieldRow = document.createElement('div');
+          fieldRow.className = `flex items-start justify-between gap-3 p-1.5 rounded-lg ${isMatchedField ? 'bg-amber-50/80 border border-amber-200/80' : 'hover:bg-slate-50'}`;
+
+          const keySpan = document.createElement('span');
+          keySpan.className = `text-xs font-semibold shrink-0 max-w-[42%] truncate ${isMatchedField ? 'text-amber-900' : 'text-slate-500'}`;
+          keySpan.title = col;
+          keySpan.textContent = col;
+
+          const valSpan = document.createElement('span');
+          valSpan.className = `text-right break-words font-medium ${isMatchedField ? 'text-slate-900 font-semibold' : 'text-slate-800'}`;
+          valSpan.innerHTML = isMatchedField ? highlightMatch(val, query) : escapeHtml(val);
+
+          fieldRow.appendChild(keySpan);
+          fieldRow.appendChild(valSpan);
+          bodyDiv.appendChild(fieldRow);
+        });
+
+        card.appendChild(headerDiv);
+        card.appendChild(bodyDiv);
+        searchCardsGrid.appendChild(card);
+      });
+    }
+
+    function renderSearchResultsTable(matches, query) {
+      searchTableHead.innerHTML = '';
+      searchTableBody.innerHTML = '';
+
+      const allCols = [];
+      matches.forEach(m => {
+        Object.keys(m.row).forEach(k => {
+          if (!k.startsWith('__') && !allCols.includes(k)) allCols.push(k);
+        });
+      });
+
+      const headTr = document.createElement('tr');
+      const thNum = document.createElement('th');
+      thNum.className = 'py-3 px-3 text-xs font-semibold text-slate-500 uppercase text-center w-12';
+      thNum.textContent = '#';
+      headTr.appendChild(thNum);
+
+      if (state.searchAllSheets) {
+        const thSheet = document.createElement('th');
+        thSheet.className = 'py-3 px-3 text-xs font-semibold text-sky-700 uppercase whitespace-nowrap border-l border-slate-200';
+        thSheet.textContent = 'Sheet';
+        headTr.appendChild(thSheet);
+      }
+
+      allCols.forEach(col => {
+        const th = document.createElement('th');
+        th.className = 'py-3 px-4 text-xs font-semibold text-slate-700 uppercase whitespace-nowrap border-l border-slate-200/70';
+        th.textContent = col;
+        headTr.appendChild(th);
+      });
+      searchTableHead.appendChild(headTr);
+
+      matches.forEach((m, idx) => {
+        const tr = document.createElement('tr');
+        tr.className = 'border-b border-slate-100 hover:bg-sky-50/40 transition';
+
+        const tdIdx = document.createElement('td');
+        tdIdx.className = 'py-2.5 px-3 text-xs font-mono text-slate-400 text-center';
+        tdIdx.textContent = idx + 1;
+        tr.appendChild(tdIdx);
+
+        if (state.searchAllSheets) {
+          const tdSheet = document.createElement('td');
+          tdSheet.className = 'py-2.5 px-3 text-xs font-semibold text-sky-700 whitespace-nowrap border-l border-slate-100';
+          tdSheet.textContent = m.sheetName;
+          tr.appendChild(tdSheet);
+        }
+
+        allCols.forEach(col => {
+          const td = document.createElement('td');
+          td.className = 'py-2.5 px-4 text-xs sm:text-sm text-slate-800 whitespace-nowrap border-l border-slate-100';
+          const val = m.row[col] !== undefined ? m.row[col] : '';
+          td.innerHTML = m.matchedCols.includes(col) ? highlightMatch(val, query) : escapeHtml(val);
+          tr.appendChild(td);
+        });
+
+        searchTableBody.appendChild(tr);
+      });
+    }
+
+    // ==========================================
+    // IN-APP CSV / DATA EDITOR TAB LOGIC
+    // ==========================================
+    function openDatasetInEditor(useFiltered = true) {
+      const sourceRows = (useFiltered && state.filteredRows.length > 0) ? state.filteredRows : state.rawRows;
+      
+      if (!sourceRows || sourceRows.length === 0) {
+        showNotification("No data available to open in Editor! Upload a file first.");
+        return;
+      }
+
+      state.editorHeaders = [...state.rawHeaders];
+      state.editorWorkingRows = sourceRows.map(r => ({ ...r }));
+      state.editorCheckedRows.clear();
+
+      editorTabBadge.classList.remove('hidden');
+      renderEditorTable();
+      switchTab('editor');
+      showNotification(`Opened ${state.editorWorkingRows.length} rows in the Editor with expanded space!`);
+    }
+
+    function renderEditorTable() {
+      editorHeadRow.innerHTML = '';
+      
+      const thCheck = document.createElement('th');
+      thCheck.className = 'py-3.5 px-3 w-12 text-center sticky top-0 bg-slate-100 z-10';
+      thCheck.innerHTML = `
+        <input type="checkbox" id="editorSelectAllCheckbox" title="Select all rows" class="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 cursor-pointer" />
+      `;
+      editorHeadRow.appendChild(thCheck);
+
+      const thIdx = document.createElement('th');
+      thIdx.className = 'py-3.5 px-3 w-14 text-center text-xs font-semibold text-slate-500 sticky top-0 bg-slate-100 z-10';
+      thIdx.textContent = '#';
+      editorHeadRow.appendChild(thIdx);
+
+      const thAction = document.createElement('th');
+      thAction.className = 'py-3.5 px-3 w-16 text-center text-xs font-semibold text-slate-500 sticky top-0 bg-slate-100 z-10';
+      thAction.textContent = 'Delete';
+      editorHeadRow.appendChild(thAction);
+
+      state.editorHeaders.forEach(col => {
+        const th = document.createElement('th');
+        th.className = 'py-3.5 px-4 font-semibold text-xs text-slate-700 tracking-wide uppercase whitespace-nowrap min-w-[170px] sticky top-0 bg-slate-100 z-10 border-l border-slate-200/60';
+        th.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span>${escapeHtml(col)}</span>
+            <i data-lucide="edit-3" class="w-3 h-3 text-slate-400"></i>
+          </div>
+        `;
+        editorHeadRow.appendChild(th);
+      });
+
+      const selectAllEl = document.getElementById('editorSelectAllCheckbox');
+      if (selectAllEl) {
+        selectAllEl.addEventListener('change', (e) => {
+          const checked = e.target.checked;
+          state.editorCheckedRows.clear();
+          if (checked) {
+            state.editorWorkingRows.forEach((_, idx) => state.editorCheckedRows.add(idx));
+          }
+          renderEditorTable();
+        });
+      }
+
+      editorBody.innerHTML = '';
+      const total = state.editorWorkingRows.length;
+      editorStatsLabel.textContent = `${total} rows loaded in Editor`;
+
+      if (total === 0) {
+        const emptyTr = document.createElement('tr');
+        emptyTr.innerHTML = `
+          <td colspan="${state.editorHeaders.length + 3}" class="py-16 text-center text-slate-400 text-sm">
+            <i data-lucide="inbox" class="w-10 h-10 mx-auto mb-2 text-slate-300"></i>
+            <p class="font-semibold text-slate-600">All rows deleted from working session!</p>
+            <p class="text-xs text-slate-400 mt-1">Click "Add New Row" above to enter new data or "Reset Edits" to restore original.</p>
+          </td>
+        `;
+        editorBody.appendChild(emptyTr);
+      } else {
+        state.editorWorkingRows.forEach((row, rowIndex) => {
+          const isChecked = state.editorCheckedRows.has(rowIndex);
+          const tr = document.createElement('tr');
+          tr.className = `border-b border-slate-100 hover:bg-indigo-50/20 transition ${isChecked ? 'bg-indigo-50/50' : ''}`;
+
+          const tdCheck = document.createElement('td');
+          tdCheck.className = 'py-2.5 px-3 text-center';
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = isChecked;
+          cb.className = 'w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 cursor-pointer';
+          cb.addEventListener('change', (e) => {
+            if (e.target.checked) state.editorCheckedRows.add(rowIndex);
+            else state.editorCheckedRows.delete(rowIndex);
+            updateEditorDeleteButton();
+          });
+          tdCheck.appendChild(cb);
+          tr.appendChild(tdCheck);
+
+          const tdIdx = document.createElement('td');
+          tdIdx.className = 'py-2.5 px-3 text-xs text-slate-400 font-mono text-center';
+          tdIdx.textContent = (rowIndex + 1);
+          tr.appendChild(tdIdx);
+
+          const tdAction = document.createElement('td');
+          tdAction.className = 'py-2.5 px-3 text-center';
+          const delBtn = document.createElement('button');
+          delBtn.title = "Delete this row";
+          delBtn.className = "p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition";
+          delBtn.innerHTML = '<i data-lucide="trash" class="w-4 h-4"></i>';
+          delBtn.addEventListener('click', () => {
+            deleteSingleEditorRow(rowIndex);
+          });
+          tdAction.appendChild(delBtn);
+          tr.appendChild(tdAction);
+
+          state.editorHeaders.forEach(col => {
+            const td = document.createElement('td');
+            td.className = 'py-2 px-3 text-xs sm:text-sm text-slate-800 border-l border-slate-100 min-w-[170px]';
+            
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.value = row[col] !== undefined && row[col] !== null ? row[col] : '';
+            input.className = 'editable-cell w-full px-3 py-2 text-xs sm:text-sm bg-slate-50/60 hover:bg-white focus:bg-white rounded-lg border border-slate-200 focus:border-indigo-500 transition font-normal text-slate-900 shadow-xs';
+
+            input.addEventListener('input', (e) => {
+              state.editorWorkingRows[rowIndex][col] = e.target.value;
+            });
+
+            td.appendChild(input);
+            tr.appendChild(td);
+          });
+
+          editorBody.appendChild(tr);
+        });
+      }
+
+      updateEditorDeleteButton();
+      refreshIcons();
+    }
+
+    function updateEditorDeleteButton() {
+      const count = state.editorCheckedRows.size;
+      editorCheckedCount.textContent = count;
+      if (count > 0) {
+        editorDeleteSelectedRowsBtn.classList.remove('hidden');
+      } else {
+        editorDeleteSelectedRowsBtn.classList.add('hidden');
+      }
+    }
+
+    function deleteSingleEditorRow(index) {
+      state.editorWorkingRows.splice(index, 1);
+      state.editorCheckedRows.clear();
+      renderEditorTable();
+      showNotification(`Row #${index + 1} deleted`);
+    }
+
+    function deleteSelectedEditorRows() {
+      if (state.editorCheckedRows.size === 0) return;
+      const indicesToDelete = Array.from(state.editorCheckedRows).sort((a, b) => b - a);
+      indicesToDelete.forEach(idx => {
+        state.editorWorkingRows.splice(idx, 1);
+      });
+      state.editorCheckedRows.clear();
+      renderEditorTable();
+      showNotification(`Deleted ${indicesToDelete.length} rows`);
+    }
+
+    function addNewEditorRow() {
+      const newRow = { __rowId: state.rowIdCounter++, __sheetName: state.currentSheetName };
+      state.editorHeaders.forEach(h => newRow[h] = "");
+      state.editorWorkingRows.unshift(newRow);
+      renderEditorTable();
+      showNotification("New empty row added at the top!");
+    }
+
+    function saveAndSyncToMainTab() {
+      const editedMap = new Map();
+      const newRowsWithoutId = [];
+
+      state.editorWorkingRows.forEach(r => {
+        if (r.__rowId) {
+          editedMap.set(r.__rowId, { ...r });
+        } else {
+          r.__rowId = state.rowIdCounter++;
+          r.__sheetName = state.currentSheetName;
+          newRowsWithoutId.push({ ...r });
+        }
+      });
+
+      const wasFilteredMode = (state.filteredRows.length > 0 && state.filteredRows.length < state.rawRows.length);
+
+      if (wasFilteredMode) {
+        const openedIds = new Set(state.filteredRows.map(r => r.__rowId));
+        
+        const updatedRaw = [];
+        state.rawRows.forEach(origRow => {
+          if (!openedIds.has(origRow.__rowId)) {
+            updatedRaw.push(origRow);
+          } else if (editedMap.has(origRow.__rowId)) {
+            updatedRaw.push(editedMap.get(origRow.__rowId));
+          }
+        });
+
+        state.rawRows = [...newRowsWithoutId, ...updatedRaw];
+      } else {
+        state.rawRows = state.editorWorkingRows.map(r => ({ ...r }));
+      }
+
+      state.rawHeaders = [...state.editorHeaders];
+      state.rawRows = applyDittoFillDown(state.rawRows, state.rawHeaders);
+
+      try {
+        const cleanExportData = state.rawRows.map(r => {
+          const copy = {};
+          state.rawHeaders.forEach(h => {
+            copy[h] = sanitizeSheetCell(r[h] !== undefined ? r[h] : '');
+          });
+          return copy;
+        });
+
+        if (state.workbook && state.currentSheetName) {
+          const updatedWorksheet = XLSX.utils.json_to_sheet(cleanExportData);
+          state.workbook.Sheets[state.currentSheetName] = updatedWorksheet;
+        } else {
+          const worksheet = XLSX.utils.json_to_sheet(cleanExportData);
+          state.workbook = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(state.workbook, worksheet, state.currentSheetName || "Sheet1");
+        }
+      } catch (err) {
+        console.error("Workbook sync error:", err);
+      }
+
+      applyFilterAndRender();
+      runDedicatedSearch();
+      switchTab('viewer');
+      showNotification("Saved successfully! Ditto marks filled & synced.");
+    }
+
+    function handleFile(file) {
+      if (!file) return;
+
+      const fileName = file.name;
+      const extension = fileName.split('.').pop().toLowerCase();
+
+      if (['jpg', 'jpeg', 'png', 'webp'].includes(extension) || file.type.startsWith('image/')) {
+        handleMultipleImageFiles([file]);
+        return;
+      }
+
+      if (!['xlsx', 'xls', 'csv'].includes(extension)) {
+        showNotification("Please upload an Excel (.xlsx, .xls, .csv) or image file.");
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          fileTypeIcon.className = "w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center";
+          fileTypeIcon.innerHTML = '<i data-lucide="file-spreadsheet" class="w-4 h-4"></i>';
+          processWorkbook(workbook, fileName);
+          refreshIcons();
+          showNotification(`"${fileName}" loaded & ditto marks filled!`);
+        } catch (err) {
+          console.error(err);
+          showNotification("Error reading file. Please ensure it is a valid spreadsheet.");
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function readFileAsDataURL(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => resolve(e.target.result);
+        reader.onerror = (err) => reject(err);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function performOcrOnImage(base64Data, mimeType, lockedHeaders = []) {
+      const schemaInstruction = lockedHeaders.length > 0
+        ? `You MUST use these EXACT JSON keys in every object: ${JSON.stringify(lockedHeaders)}. Do NOT invent, rename, or add any other keys.`
+        : `Use clean, consistent column headers visible in the table (e.g., "Sl. No", "Name", "Age", "Room", "Place").`;
+
+      const prompt = [
+        "Extract EVERY single row from the table in this image into a JSON array of objects.",
+        "CRITICAL RULES:",
+        "1. Output strictly ONE JSON object per individual visual row/person in the table. NEVER combine or merge multiple numbered rows into a single cell or single object.",
+        "2. Do NOT include newline (\\n) or tab (\\t) characters inside any value; keep every cell value on a single clean line.",
+        `3. ${schemaInstruction}`,
+        "4. DITTO MARKS: If any cell contains a ditto mark (such as \", 〃, “, ”, '', do, or -do-), REPLACE it with the exact text value from the cell directly above it in the same column.",
+        "5. If a cell is empty or shows a dash, use '' or '-'.",
+        "Return strictly a valid JSON array of objects with no markdown formatting."
+      ].join('\n');
+      
+      const payload = {
+        contents: [
+          {
+            role: "user",
+            parts: [
+              { text: prompt },
+              {
+                inlineData: {
+                  mimeType: mimeType,
+                  data: base64Data
+                }
+              }
+            ]
+          }
+        ],
+        generationConfig: {
+          responseMimeType: "application/json"
+        }
+      };
+
+      const apiKey = (localStorage.getItem('gemini_api_key') || "").trim();
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      let response = null;
+      let retries = 3;
+      let delay = 1000;
+
+      for (let i = 0; i < retries; i++) {
+        try {
+          response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (response.ok) break;
+        } catch (err) {
+          // retry network error
+        }
+        await new Promise(r => setTimeout(r, delay));
+        delay *= 2;
+      }
+
+      if (!response || !response.ok) {
+        throw new Error("OCR API request failed");
+      }
+
+      const result = await response.json();
+      let jsonText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!jsonText) return [];
+
+      jsonText = jsonText.replace(/^```json\s*/, '').replace(/\s*```$/, '').trim();
+      const parsedData = JSON.parse(jsonText);
+
+      if (Array.isArray(parsedData)) {
+        return parsedData;
+      } else if (typeof parsedData === 'object' && parsedData !== null) {
+        const arrayKey = Object.keys(parsedData).find(k => Array.isArray(parsedData[k]));
+        if (arrayKey) return parsedData[arrayKey];
+        return [parsedData];
+      }
+      return [];
+    }
+
+    async function handleMultipleImageFiles(fileList) {
+      const files = Array.from(fileList).filter(f => f.type.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(f.name));
+      if (files.length === 0) {
+        showNotification("No valid image files found.");
+        return;
+      }
+
+      imageProcessingModal.classList.remove('hidden');
+      let combinedRows = [];
+      let masterHeaders = [];
+      const totalImages = files.length;
+      let processedCount = 0;
+      let failedCount = 0;
+
+      for (let i = 0; i < totalImages; i++) {
+        const file = files[i];
+        processedCount = i + 1;
+
+        batchProgressBadge.textContent = `${processedCount} of ${totalImages}`;
+        batchProgressBar.style.width = `${Math.round((i / totalImages) * 100)}%`;
+        ocrStatusTitle.textContent = `Scanning Image ${processedCount} of ${totalImages}...`;
+        ocrStatusDetails.textContent = `Processing "${file.name}"`;
+
+        try {
+          const dataUrl = await readFileAsDataURL(file);
+          imgPreview.src = dataUrl;
+          const base64Data = dataUrl.split(',')[1];
+          const mimeType = file.type || 'image/png';
+
+          const rows = await performOcrOnImage(base64Data, mimeType, masterHeaders);
+          if (Array.isArray(rows) && rows.length > 0) {
+            const schemaLocked = masterHeaders.length > 0;
+            rows.forEach(rawRow => {
+              if (!rawRow || typeof rawRow !== 'object') return;
+              const canonicalRow = {};
+              const rawEntries = Object.keys(rawRow)
+                .filter(k => !k.startsWith('__'))
+                .map(k => ({ key: canonicalizeHeaderKey(k), val: sanitizeSheetCell(rawRow[k]) }));
+
+              rawEntries.forEach(({ key: canonicalKey, val: cleanVal }, colIdx) => {
+                let targetKey = canonicalKey;
+                if (!schemaLocked) {
+                  if (!masterHeaders.includes(targetKey)) {
+                    masterHeaders.push(targetKey);
+                  }
+                } else if (!masterHeaders.includes(targetKey)) {
+                  if (colIdx < masterHeaders.length) {
+                    targetKey = masterHeaders[colIdx];
+                  } else {
+                    return;
+                  }
+                }
+                if (canonicalRow[targetKey] === undefined || canonicalRow[targetKey] === '') {
+                  canonicalRow[targetKey] = cleanVal;
+                } else if (cleanVal !== '') {
+                  canonicalRow[targetKey] = `${canonicalRow[targetKey]} ${cleanVal}`;
+                }
+              });
+              if (totalImages > 1) {
+                canonicalRow['Source Image'] = sanitizeSheetCell(file.name);
+              }
+              combinedRows.push(canonicalRow);
+            });
+            ocrExtractedCount.textContent = `Total extracted rows: ${combinedRows.length}`;
+          }
+        } catch (err) {
+          console.error(`Error scanning ${file.name}:`, err);
+          failedCount++;
+        }
+
+        if (i < totalImages - 1) {
+          await new Promise(res => setTimeout(res, 500));
+        }
+      }
+
+      batchProgressBar.style.width = '100%';
+
+      if (combinedRows.length === 0) {
+        imageProcessingModal.classList.add('hidden');
+        showNotification("Could not detect tabular rows in the uploaded image(s). Please try clearer photos.");
+        return;
+      }
+
+      const finalHeaders = [...masterHeaders];
+      if (totalImages > 1 && !finalHeaders.includes('Source Image')) {
+        finalHeaders.push('Source Image');
+      }
+
+      const normalizedRows = combinedRows.map(row => {
+        const clean = {};
+        finalHeaders.forEach(h => {
+          clean[h] = row[h] !== undefined && row[h] !== null ? sanitizeSheetCell(row[h]) : '';
+        });
+        return clean;
+      });
+
+      applyDittoFillDown(normalizedRows, finalHeaders);
+
+      const worksheet = XLSX.utils.json_to_sheet(normalizedRows, { header: finalHeaders });
+      const workbook = XLSX.utils.book_new();
+      const sheetTitle = totalImages > 1 ? "Batch Scanned Data" : "Scanned Image Data";
+      XLSX.utils.book_append_sheet(workbook, worksheet, sheetTitle);
+
+      fileTypeIcon.className = "w-9 h-9 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center";
+      fileTypeIcon.innerHTML = '<i data-lucide="images" class="w-4 h-4"></i>';
+
+      const multiFileName = totalImages > 1 ? `Scanned_${totalImages}_Images.xlsx` : files[0].name;
+      processWorkbook(workbook, multiFileName);
+
+      setTimeout(() => {
+        imageProcessingModal.classList.add('hidden');
+        const failMsg = failedCount > 0 ? ` (${failedCount} images failed)` : '';
+        showNotification(`Extracted & aligned ${normalizedRows.length} rows from ${totalImages} image(s)!${failMsg}`);
+      }, 400);
+    }
+
+    function exportToCSV() {
+      const activeCols = getActiveHeaders();
+      if (!state.filteredRows || state.filteredRows.length === 0 || activeCols.length === 0) {
+        showNotification("No data or selected fields available to export!");
+        return;
+      }
+
+      try {
+        const exportData = state.filteredRows.map(row => {
+          const cleanRow = {};
+          activeCols.forEach(col => {
+            cleanRow[col] = sanitizeSheetCell(row[col] !== undefined && row[col] !== null ? row[col] : '');
+          });
+          return cleanRow;
+        });
+
+        const worksheet = XLSX.utils.json_to_sheet(exportData, { header: activeCols });
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, "Filtered_Data");
+
+        const cleanName = (state.fileName || 'data').replace(/\.[^/.]+$/, "");
+        const exportFileName = `Filtered_${cleanName}.csv`;
+
+        XLSX.writeFile(workbook, exportFileName, { bookType: 'csv' });
+        showNotification("Filtered data (selected fields & order) exported as CSV!");
+      } catch (err) {
+        console.error("Export CSV Error:", err);
+        showNotification("Error exporting CSV file.");
+      }
+    }
+
+    // Space-optimized A4 PDF Builder (shared for Preview & Download)
+    function buildA4PdfDocument() {
+      const baseCols = getActiveHeaders();
+      if (!state.filteredRows || state.filteredRows.length === 0 || baseCols.length === 0) {
+        return null;
+      }
+
+      const includeSlNo = pdfIncludeSlNoCb ? pdfIncludeSlNoCb.checked : false;
+      const customHeading = pdfHeadingInput ? pdfHeadingInput.value.trim() : '';
+      const selectedOrientation = pdfOrientationSelect ? pdfOrientationSelect.value : 'auto';
+      const widthScale = pdfWidthScaleRange ? (parseInt(pdfWidthScaleRange.value, 10) / 100) : 1;
+
+      const { jsPDF } = window.jspdf;
+      const activeCols = includeSlNo ? ['#', ...baseCols] : [...baseCols];
+      const colCount = activeCols.length;
+      const rowCount = state.filteredRows.length;
+
+      let isLandscape = false;
+      let blocksPerPage = 1;
+
+      if (selectedOrientation === 'p') {
+        isLandscape = false;
+      } else if (selectedOrientation === 'l') {
+        isLandscape = true;
+      } else {
+        if (colCount <= 3) isLandscape = false;
+        else if (colCount <= 5) isLandscape = colCount > 4;
+        else isLandscape = true;
+      }
+
+      const orientation = isLandscape ? 'l' : 'p';
+      const doc = new jsPDF({
+        orientation: orientation,
+        unit: 'mm',
+        format: 'a4'
+      });
+
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const margin = 5;
+      const hasHeading = customHeading.length > 0;
+      const headingHeight = hasHeading ? 9.5 : 0;
+      const topStartY = margin + headingHeight;
+      const usableWidth = pageWidth - margin * 2;
+      const usableHeight = pageHeight - topStartY - margin - 4;
+      const gap = 3;
+
+      // Calculate exact table width in mm from user's screen column widths * manual scale
+      const pxToMm = 0.264583 * widthScale;
+      const slNoWidthMm = includeSlNo ? Math.max(7, 10 * widthScale) : 0;
+      const rawMmWidths = baseCols.map(col => getColumnWidth(col) * pxToMm);
+      const totalTableMm = slNoWidthMm + rawMmWidths.reduce((sum, w) => sum + w, 0);
+
+      // Determine how many side-by-side "Snake" blocks fit across the A4 page width
+      let maxFitBlocks = Math.floor((usableWidth + gap) / (Math.max(22, totalTableMm) + gap));
+      maxFitBlocks = Math.max(1, Math.min(maxFitBlocks, 5));
+
+      const baseFontSize = colCount > 12 ? 6.0 : colCount > 9 ? 6.6 : colCount > 6 ? 7.2 : (maxFitBlocks >= 3 ? 6.5 : 7.5);
+      const fontSize = Math.max(4.8, baseFontSize * Math.min(1.05, Math.max(0.75, widthScale)));
+      const cellPadding = Math.max(0.5, (colCount > 10 ? 0.8 : (maxFitBlocks >= 3 ? 0.8 : 1.1)) * Math.min(1, widthScale));
+
+      const lineHeightMm = (fontSize * 0.3527) + (cellPadding * 2) + 1.05;
+      const headerHeightMm = lineHeightMm + 1.1;
+      const rowsPerBlock = Math.max(10, Math.floor((usableHeight - headerHeightMm) / lineHeightMm));
+
+      const neededBlocks = Math.ceil(rowCount / rowsPerBlock);
+      blocksPerPage = Math.max(1, Math.min(maxFitBlocks, neededBlocks));
+      if (maxFitBlocks > 1 && rowCount > rowsPerBlock) {
+        blocksPerPage = maxFitBlocks;
+      }
+
+      const buildColumnStyles = (availableTableWidth) => {
+        const styles = {};
+        const slNoWidth = includeSlNo ? (blocksPerPage > 1 ? Math.max(6.5, slNoWidthMm * 0.9) : slNoWidthMm) : 0;
+        const remainingWidth = Math.max(18, availableTableWidth - slNoWidth);
+        const totalDesiredMm = rawMmWidths.reduce((sum, w) => sum + w, 0) || 1;
+        const scale = totalDesiredMm > remainingWidth ? (remainingWidth / totalDesiredMm) : 1;
+
+        if (includeSlNo) {
+          styles[0] = { halign: 'center', cellWidth: slNoWidth };
+        }
+        baseCols.forEach((col, i) => {
+          const targetIdx = includeSlNo ? i + 1 : i;
+          const align = getColumnAlign(col);
+          styles[targetIdx] = {
+            halign: align === 'justify' ? 'justify' : align,
+            cellWidth: rawMmWidths[i] * scale
+          };
+        });
+        return { styles, totalWidth: slNoWidth + Math.min(totalDesiredMm, remainingWidth) };
+      };
+
+      const drawPageHeading = () => {
+        if (!hasHeading) return;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(14);
+        doc.setTextColor(0, 0, 0);
+        doc.text(customHeading, pageWidth / 2, margin + 5.5, { align: 'center' });
+      };
+
+      const head = [activeCols.map(c => sanitizeSheetCell(c))];
+      const allBodyRows = state.filteredRows.map((row, idx) => {
+        const cells = baseCols.map(col => sanitizeSheetCell(row[col] !== undefined && row[col] !== null ? row[col] : ''));
+        return includeSlNo ? [String(idx + 1), ...cells] : cells;
+      });
+
+      if (blocksPerPage === 1) {
+        const colConfig = buildColumnStyles(usableWidth);
+        doc.autoTable({
+          head: head,
+          body: allBodyRows,
+          startY: topStartY,
+          theme: 'grid',
+          tableWidth: colConfig.totalWidth,
+          margin: { top: topStartY, right: margin, bottom: margin + 3, left: margin },
+          styles: {
+            font: 'helvetica',
+            fontSize: fontSize,
+            cellPadding: cellPadding,
+            overflow: 'linebreak',
+            lineWidth: 0.15,
+            lineColor: [180, 190, 200],
+            textColor: [30, 41, 59],
+            valign: 'middle'
+          },
+          headStyles: {
+            fillColor: [15, 118, 110],
+            textColor: [255, 255, 255],
+            fontStyle: 'bold',
+            fontSize: fontSize,
+            cellPadding: cellPadding + 0.25
+          },
+          columnStyles: colConfig.styles,
+          alternateRowStyles: {
+            fillColor: [248, 250, 252]
+          },
+          didDrawPage: function (data) {
+            drawPageHeading();
+            const pageCount = doc.internal.getNumberOfPages();
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(6.5);
+            doc.setTextColor(120);
+            doc.text(
+              `Page ${data.pageNumber} of ${pageCount}`,
+              pageWidth - margin,
+              pageHeight - 2.2,
+              { align: 'right' }
+            );
+          }
+        });
+      } else {
+        const blockWidth = (usableWidth - gap * (blocksPerPage - 1)) / blocksPerPage;
+        const totalRows = allBodyRows.length;
+        const rowsPerPage = rowsPerBlock * blocksPerPage;
+        const totalPages = Math.ceil(totalRows / rowsPerPage);
+
+        for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
+          if (pageIdx > 0) doc.addPage();
+          drawPageHeading();
+
+          const pageStartRow = pageIdx * rowsPerPage;
+          for (let b = 0; b < blocksPerPage; b++) {
+            const blockStart = pageStartRow + b * rowsPerBlock;
+            if (blockStart >= totalRows) break;
+
+            const blockEnd = Math.min(blockStart + rowsPerBlock, totalRows);
+            const blockRows = allBodyRows.slice(blockStart, blockEnd);
+
+            const startX = margin + b * (blockWidth + gap);
+            const rightMargin = pageWidth - startX - blockWidth;
+            const colConfig = buildColumnStyles(blockWidth);
+
+            doc.autoTable({
+              head: head,
+              body: blockRows,
+              startY: topStartY,
+              theme: 'grid',
+              tableWidth: colConfig.totalWidth,
+              margin: { top: topStartY, left: startX, right: rightMargin, bottom: margin + 3 },
+              styles: {
+                font: 'helvetica',
+                fontSize: fontSize,
+                cellPadding: cellPadding,
+                overflow: 'linebreak',
+                lineWidth: 0.15,
+                lineColor: [180, 190, 200],
+                textColor: [30, 41, 59],
+                valign: 'middle'
+              },
+              headStyles: {
+                fillColor: [15, 118, 110],
+                textColor: [255, 255, 255],
+                fontStyle: 'bold',
+                fontSize: fontSize,
+                cellPadding: cellPadding + 0.25
+              },
+              columnStyles: colConfig.styles,
+              alternateRowStyles: {
+                fillColor: [248, 250, 252]
+              }
+            });
+          }
+
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(6.5);
+          doc.setTextColor(120);
+          doc.text(
+            `Page ${pageIdx + 1} of ${totalPages}`,
+            pageWidth - margin,
+            pageHeight - 2.2,
+            { align: 'right' }
+          );
+        }
+      }
+
+      return { doc, isLandscape, blocksPerPage, totalPages: doc.internal.getNumberOfPages() };
+    }
+
+    function updatePdfPreview() {
+      if (!pdfPreviewContainer) return;
+      try {
+        const result = buildA4PdfDocument();
+        if (!result) {
+          pdfPreviewContainer.innerHTML = '<div class="text-slate-500 text-xs py-10">No data selected to preview.</div>';
+          if (pdfPreviewStats) pdfPreviewStats.textContent = 'No data selected to preview.';
+          return;
+        }
+
+        const baseCols = getActiveHeaders();
+        const includeSlNo = pdfIncludeSlNoCb ? pdfIncludeSlNoCb.checked : false;
+        const customHeading = pdfHeadingInput ? pdfHeadingInput.value.trim() : '';
+        const activeCols = includeSlNo ? ['#', ...baseCols] : [...baseCols];
+        const blocksPerPage = result.blocksPerPage;
+        const isLandscape = result.isLandscape;
+        const widthScale = pdfWidthScaleRange ? (parseInt(pdfWidthScaleRange.value, 10) / 100) : 1;
+
+        if (pdfPreviewStats) {
+          const orientText = isLandscape ? 'Landscape' : 'Portrait';
+          pdfPreviewStats.textContent = `${orientText} • ${blocksPerPage} Col Set(s)/Page • ${result.totalPages} Page(s) • ${state.filteredRows.length} Rows`;
+        }
+
+        // Render reliable HTML/CSS A4 Sheet Preview (works on all mobile browsers & iframes)
+        const pageAspect = isLandscape ? '297 / 210' : '210 / 297';
+        const rowsPerBlockEstimate = Math.max(10, Math.ceil(state.filteredRows.length / (result.totalPages * blocksPerPage)));
+        const fontPx = Math.max(6, Math.round(9 * widthScale));
+
+        const buildBlockTableHtml = (rowsSlice, startIdx) => {
+          const thead = `<tr>${activeCols.map(c => `<th style="border:1px solid #cbd5e1;background:#0f766e;color:#fff;padding:2px 3px;font-weight:700;text-align:left;white-space:nowrap;">${escapeHtml(sanitizeSheetCell(c))}</th>`).join('')}</tr>`;
+          const tbody = rowsSlice.map((row, idx) => {
+            const cells = baseCols.map(col => {
+              const align = getColumnAlign(col);
+              return `<td style="border:1px solid #cbd5e1;padding:1.5px 3px;text-align:${align};word-break:break-word;">${escapeHtml(sanitizeSheetCell(row[col] !== undefined && row[col] !== null ? row[col] : ''))}</td>`;
+            });
+            if (includeSlNo) {
+              cells.unshift(`<td style="border:1px solid #cbd5e1;padding:1.5px 3px;text-align:center;color:#64748b;">${startIdx + idx + 1}</td>`);
+            }
+            const bg = idx % 2 === 1 ? '#f8fafc' : '#ffffff';
+            return `<tr style="background:${bg};">${cells.join('')}</tr>`;
+          }).join('');
+          return `<table style="width:100%;border-collapse:collapse;font-size:${fontPx}px;line-height:1.15;color:#1e293b;"><thead>${thead}</thead><tbody>${tbody}</tbody></table>`;
+        };
+
+        let pagesHtml = '';
+        const previewPagesLimit = Math.min(result.totalPages, 5); // Show up to first 5 pages for fast rendering
+        for (let p = 0; p < previewPagesLimit; p++) {
+          const pageStart = p * rowsPerBlockEstimate * blocksPerPage;
+          let blocksHtml = '';
+          for (let b = 0; b < blocksPerPage; b++) {
+            const bStart = pageStart + b * rowsPerBlockEstimate;
+            if (bStart >= state.filteredRows.length) break;
+            const bEnd = Math.min(bStart + rowsPerBlockEstimate, state.filteredRows.length);
+            const slice = state.filteredRows.slice(bStart, bEnd);
+            blocksHtml += `<div style="flex:1;min-width:0;overflow:hidden;">${buildBlockTableHtml(slice, bStart)}</div>`;
+          }
+
+          pagesHtml += `
+            <div style="width:100%;max-width:${isLandscape ? '680px' : '480px'};aspect-ratio:${pageAspect};background:#fff;box-shadow:0 4px 12px rgba(15,23,42,0.18);border:1px solid #cbd5e1;padding:10px;display:flex;flex-direction:column;gap:6px;overflow:hidden;flex-shrink:0;">
+              ${customHeading ? `<div style="text-align:center;font-weight:700;font-size:${Math.max(10, Math.round(13 * widthScale))}px;color:#0f172a;">${escapeHtml(customHeading)}</div>` : ''}
+              <div style="display:flex;gap:6px;flex:1;min-height:0;overflow:hidden;align-items:flex-start;">
+                ${blocksHtml}
+              </div>
+              <div style="text-align:right;font-size:8px;color:#94a3b8;padding-top:2px;">Page ${p + 1} of ${result.totalPages}</div>
+            </div>
+          `;
+        }
+
+        if (result.totalPages > previewPagesLimit) {
+          pagesHtml += `<div class="text-[11px] font-medium text-slate-600 bg-white/80 px-3 py-1 rounded-full border border-slate-300">+ ${result.totalPages - previewPagesLimit} more page(s) in downloaded PDF</div>`;
+        }
+
+        pdfPreviewContainer.innerHTML = pagesHtml;
+      } catch (err) {
+        console.error("PDF Preview Error:", err);
+        pdfPreviewContainer.innerHTML = '<div class="text-rose-600 text-xs py-10">Error generating preview.</div>';
+        if (pdfPreviewStats) pdfPreviewStats.textContent = 'Error generating preview.';
+      }
+    }
+
+    function exportToPDF() {
+      try {
+        const result = buildA4PdfDocument();
+        if (!result) {
+          showNotification("No data or selected fields available to export as PDF!");
+          return;
+        }
+        const cleanName = (state.fileName || 'data').replace(/\.[^/.]+$/, "");
+        const orientTag = result.isLandscape ? 'Landscape' : 'Portrait';
+        const blockTag = result.blocksPerPage > 1 ? `_${result.blocksPerPage}Col` : '';
+        result.doc.save(`Filtered_${cleanName}_A4_${orientTag}${blockTag}.pdf`);
+        if (pdfOptionsMenu) pdfOptionsMenu.classList.add('hidden');
+
+        showNotification(
+          result.blocksPerPage > 1
+            ? `A4 PDF downloaded! (${result.blocksPerPage} side-by-side columns per page)`
+            : `A4 PDF (${orientTag}, ${state.filteredRows.length} rows) downloaded!`
+        );
+      } catch (err) {
+        console.error("Export PDF Error:", err);
+        showNotification("Error generating PDF file. Please try again.");
+      }
+    }
+
+    function updateApiKeyIndicator() {
+      const savedKey = (localStorage.getItem('gemini_api_key') || "").trim();
+      if (apiKeyStatusDot) {
+        if (savedKey) {
+          apiKeyStatusDot.className = 'absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white';
+        } else {
+          apiKeyStatusDot.className = 'absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-slate-300 ring-2 ring-white';
+        }
+      }
+    }
+
+    function exportToExcel() {
+      const activeCols = getActiveHeaders();
+      if (!state.filteredRows || state.filteredRows.length === 0 || activeCols.length === 0) {
+        showNotification("No data or selected fields available to export!");
+        return;
+      }
+
+      try {
+        const exportData = state.filteredRows.map(row => {
+          const cleanRow = {};
+          activeCols.forEach(col => {
+            cleanRow[col] = sanitizeSheetCell(row[col] !== undefined ? row[col] : '');
+          });
+          return cleanRow;
+        });
+
+        const worksheet = XLSX.utils.json_to_sheet(exportData, { header: activeCols });
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, "Filtered_Data");
+
+        const cleanName = (state.fileName || 'data').replace(/\.[^/.]+$/, "");
+        const exportFileName = `Filtered_${cleanName}.xlsx`;
+
+        XLSX.writeFile(workbook, exportFileName);
+        showNotification("Filtered data (selected fields & order) exported as Excel (.xlsx)!");
+      } catch (err) {
+        console.error("Export Excel Error:", err);
+        showNotification("Error generating Excel file.");
+      }
+    }
+
+    function setupEvents() {
+      fieldSelectorBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        fieldSelectorMenu.classList.toggle('hidden');
+      });
+
+      fieldSelectorMenu.addEventListener('click', (e) => {
+        e.stopPropagation();
+      });
+
+      resetFieldOrderBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.rawHeaders = [...state.originalHeaders];
+        populateFieldCheckboxes(state.rawHeaders);
+        renderTable();
+        showNotification("Field order restored to original!");
+      });
+
+      fieldSelectAllCb.addEventListener('change', (e) => {
+        const isChecked = e.target.checked;
+        if (isChecked) {
+          state.visibleColumns = new Set(state.rawHeaders);
+        } else {
+          state.visibleColumns.clear();
+        }
+        document.querySelectorAll('.field-item-cb').forEach(cb => {
+          cb.checked = isChecked;
+        });
+        updateFieldSelectorUI();
+        applyFilterAndRender();
+      });
+
+      document.addEventListener('click', () => {
+        if (!fieldSelectorMenu.classList.contains('hidden')) {
+          fieldSelectorMenu.classList.add('hidden');
+        }
+        if (whatsappMenu && !whatsappMenu.classList.contains('hidden')) {
+          whatsappMenu.classList.add('hidden');
+        }
+        if (pdfOptionsMenu && !pdfOptionsMenu.classList.contains('hidden')) {
+          pdfOptionsMenu.classList.add('hidden');
+        }
+      });
+
+      tabBtnViewer.addEventListener('click', () => switchTab('viewer'));
+      tabBtnSearch.addEventListener('click', () => {
+        if (!state.rawRows || state.rawRows.length === 0) {
+          showNotification("Please upload an Excel/CSV file or scan an image first.");
+          return;
+        }
+        switchTab('search');
+        runDedicatedSearch();
+      });
+      tabBtnEditor.addEventListener('click', () => {
+        if (!state.rawRows || state.rawRows.length === 0) {
+          showNotification("Please upload an Excel/CSV file or scan an image first.");
+          return;
+        }
+        if (!state.editorWorkingRows || state.editorWorkingRows.length === 0) {
+          openDatasetInEditor(true);
+        } else {
+          switchTab('editor');
+        }
+      });
+
+      dedicatedSearchInput.addEventListener('input', (e) => {
+        state.dedicatedSearchQuery = e.target.value;
+        if (state.dedicatedSearchQuery) clearDedicatedSearchBtn.classList.remove('hidden');
+        else clearDedicatedSearchBtn.classList.add('hidden');
+        runDedicatedSearch();
+      });
+
+      clearDedicatedSearchBtn.addEventListener('click', () => {
+        dedicatedSearchInput.value = '';
+        state.dedicatedSearchQuery = '';
+        clearDedicatedSearchBtn.classList.add('hidden');
+        runDedicatedSearch();
+        dedicatedSearchInput.focus();
+      });
+
+      searchColumnSelect.addEventListener('change', (e) => {
+        state.dedicatedSearchColumn = e.target.value;
+        runDedicatedSearch();
+      });
+
+      searchAllSheetsCb.addEventListener('change', (e) => {
+        state.searchAllSheets = e.target.checked;
+        runDedicatedSearch();
+      });
+
+      searchViewCardsBtn.addEventListener('click', () => {
+        state.searchDisplayMode = 'cards';
+        searchViewCardsBtn.classList.add('bg-white', 'text-sky-700', 'shadow-xs', 'font-semibold');
+        searchViewCardsBtn.classList.remove('text-slate-600', 'font-medium');
+        searchViewTableBtn.classList.remove('bg-white', 'text-sky-700', 'shadow-xs', 'font-semibold');
+        searchViewTableBtn.classList.add('text-slate-600', 'font-medium');
+        runDedicatedSearch();
+      });
+
+      searchViewTableBtn.addEventListener('click', () => {
+        state.searchDisplayMode = 'table';
+        searchViewTableBtn.classList.add('bg-white', 'text-sky-700', 'shadow-xs', 'font-semibold');
+        searchViewTableBtn.classList.remove('text-slate-600', 'font-medium');
+        searchViewCardsBtn.classList.remove('bg-white', 'text-sky-700', 'shadow-xs', 'font-semibold');
+        searchViewCardsBtn.classList.add('text-slate-600', 'font-medium');
+        runDedicatedSearch();
+      });
+
+      copySearchResultsBtn.addEventListener('click', () => {
+        if (!state.dedicatedSearchResults.length) return;
+        const rows = state.dedicatedSearchResults.map(m => m.row);
+        const headers = Object.keys(rows[0]).filter(k => !k.startsWith('__'));
+        const tsv = formatRowsAsTSV(headers, rows);
+        const htmlTable = formatRowsAsHtmlTable(headers, rows);
+        if (copyTextToClipboard(tsv, htmlTable)) {
+          showNotification(`Copied ${rows.length} search results cleanly for Sheets!`);
+        }
+      });
+
+      copySearchWaBtn.addEventListener('click', () => {
+        if (!state.dedicatedSearchResults.length) return;
+        const rows = state.dedicatedSearchResults.map(m => ({
+          ...m.row,
+          __sheetName: state.searchAllSheets ? m.sheetName : ''
+        }));
+        const headers = Object.keys(rows[0]).filter(k => !k.startsWith('__'));
+        const waText = formatRowsAsWhatsAppCards(headers, rows);
+        if (copyTextToClipboard(waText)) {
+          showNotification(`Copied ${rows.length} search results formatted for WhatsApp!`);
+        }
+      });
+
+      openInEditorTabBtn.addEventListener('click', () => {
+        openDatasetInEditor(true);
+      });
+
+      editorCancelBtn.addEventListener('click', () => switchTab('viewer'));
+      editorDiscardBtn.addEventListener('click', () => {
+        openDatasetInEditor(true);
+        showNotification("Edits reset to original data");
+      });
+      editorSaveSyncBtn.addEventListener('click', saveAndSyncToMainTab);
+      editorAddRowBtn.addEventListener('click', addNewEditorRow);
+      editorDeleteSelectedRowsBtn.addEventListener('click', deleteSelectedEditorRows);
+
+      excelFileInput.addEventListener('change', (e) => {
+        if (e.target.files.length) handleFile(e.target.files[0]);
+        e.target.value = '';
+      });
+      excelFileInputDirect.addEventListener('change', (e) => {
+        if (e.target.files.length) handleFile(e.target.files[0]);
+        e.target.value = '';
+      });
+
+      imageFileInput.addEventListener('change', (e) => {
+        if (e.target.files.length) handleMultipleImageFiles(e.target.files);
+        e.target.value = '';
+      });
+      imageFileInputDirect.addEventListener('change', (e) => {
+        if (e.target.files.length) handleMultipleImageFiles(e.target.files);
+        e.target.value = '';
+      });
+
+      dropzoneContainer.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzoneContainer.classList.add('border-emerald-500', 'bg-emerald-50/20');
+      });
+      dropzoneContainer.addEventListener('dragleave', () => {
+        dropzoneContainer.classList.remove('border-emerald-500', 'bg-emerald-50/20');
+      });
+      dropzoneContainer.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzoneContainer.classList.remove('border-emerald-500', 'bg-emerald-50/20');
+        if (e.dataTransfer.files.length) {
+          const files = Array.from(e.dataTransfer.files);
+          const imageFiles = files.filter(f => f.type.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(f.name));
+          
+          if (imageFiles.length > 0) {
+            handleMultipleImageFiles(imageFiles);
+          } else {
+            handleFile(files[0]);
+          }
+        }
+      });
+
+      sheetSelector.addEventListener('change', (e) => {
+        loadSheetData(e.target.value);
+        showNotification(`Sheet "${e.target.value}" loaded`);
+      });
+
+      globalSearchInput.addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        if (state.searchQuery) clearSearchBtn.classList.remove('hidden');
+        else clearSearchBtn.classList.add('hidden');
+        applyFilterAndRender();
+      });
+
+      clearSearchBtn.addEventListener('click', () => {
+        globalSearchInput.value = '';
+        state.searchQuery = '';
+        clearSearchBtn.classList.add('hidden');
+        applyFilterAndRender();
+      });
+
+      toggleConditionBtn.addEventListener('click', () => {
+        conditionPanel.classList.toggle('hidden');
+      });
+
+      condOperatorSelect.addEventListener('change', (e) => {
+        const val = e.target.value;
+        if (val === 'between') {
+          condBetweenLabel.classList.remove('hidden');
+          condValueInput2.classList.remove('hidden');
+        } else {
+          condBetweenLabel.classList.add('hidden');
+          condValueInput2.classList.add('hidden');
+        }
+      });
+
+      applyConditionBtn.addEventListener('click', () => {
+        const col = condColumnSelect.value;
+        const op = condOperatorSelect.value;
+        const v1 = condValueInput.value.trim();
+        const v2 = condValueInput2.value.trim();
+
+        if (op === 'none' || v1 === '') {
+          showNotification("Please select a condition operator and enter a value.");
+          return;
+        }
+
+        if (op === 'between' && v2 === '') {
+          showNotification("Please specify both range values for Between.");
+          return;
+        }
+
+        state.activeCondition = { column: col, operator: op, val1: v1, val2: v2 };
+
+        const opSymbols = { 'gte': '≥', 'gt': '>', 'lte': '≤', 'lt': '<', 'eq': '=', 'neq': '≠', 'between': 'between' };
+        const displayLabel = op === 'between' ? `${col} between ${v1} and ${v2}` : `${col} ${opSymbols[op] || ''} ${v1}`;
+        activeCondText.textContent = `Filter: ${displayLabel}`;
+        activeCondBadge.classList.remove('hidden');
+
+        applyFilterAndRender();
+        showNotification(`Condition "${displayLabel}" applied`);
+      });
+
+      clearConditionBtn.addEventListener('click', () => clearConditionRule(true));
+
+      resetFiltersBtn.addEventListener('click', () => {
+        globalSearchInput.value = '';
+        state.searchQuery = '';
+        state.rawHeaders = [...state.originalHeaders];
+        state.visibleColumns = new Set(state.rawHeaders);
+        state.columnWidths = {};
+        state.columnAlignments = {};
+        populateFieldCheckboxes(state.rawHeaders);
+
+        state.sortColumn = null;
+        state.sortOrder = 'asc';
+        clearSearchBtn.classList.add('hidden');
+        clearConditionRule(false);
+        applyFilterAndRender();
+        showNotification("All filters, field order, widths & alignments reset");
+      });
+
+      selectAllCheckbox.addEventListener('change', (e) => selectAllVisible(e.target.checked));
+      selectVisibleBtn.addEventListener('click', () => selectAllVisible(true));
+      deselectAllBtn.addEventListener('click', () => selectAllVisible(false));
+
+      copyAllBtn.addEventListener('click', () => {
+        const activeCols = getActiveHeaders();
+        if (!state.filteredRows.length || !activeCols.length) return showNotification("No data or selected fields available to copy!");
+        const tsv = formatRowsAsTSV(activeCols, state.filteredRows);
+        const htmlTable = formatRowsAsHtmlTable(activeCols, state.filteredRows);
+        if (copyTextToClipboard(tsv, htmlTable)) {
+          showNotification(`Copied ${state.filteredRows.length} rows (${activeCols.length} fields) cleanly for Google Sheets!`);
+        }
+      });
+
+      copySelectedBtn.addEventListener('click', () => {
+        const activeCols = getActiveHeaders();
+        if (!state.selectedIndices.size || !activeCols.length) return showNotification("Please select rows and fields to copy.");
+        const selectedRows = Array.from(state.selectedIndices).sort((a,b)=>a-b).map(i => state.filteredRows[i]);
+        const tsv = formatRowsAsTSV(activeCols, selectedRows);
+        const htmlTable = formatRowsAsHtmlTable(activeCols, selectedRows);
+        if (copyTextToClipboard(tsv, htmlTable)) {
+          showNotification(`Copied ${selectedRows.length} selected rows (${activeCols.length} fields) cleanly for Google Sheets!`);
+        }
+      });
+
+      if (whatsappMenuBtn && whatsappMenu) {
+        whatsappMenuBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          whatsappMenu.classList.toggle('hidden');
+        });
+
+        copyWaTableBtn.addEventListener('click', () => {
+          whatsappMenu.classList.add('hidden');
+          const activeCols = getActiveHeaders();
+          const rowsToCopy = state.selectedIndices.size > 0 
+            ? Array.from(state.selectedIndices).sort((a,b)=>a-b).map(i => state.filteredRows[i])
+            : state.filteredRows;
+
+          if (!rowsToCopy.length || !activeCols.length) return showNotification("No rows or fields to copy!");
+          const text = formatRowsAsWhatsAppTable(activeCols, rowsToCopy);
+          if (copyTextToClipboard(text)) showNotification(`Copied (${activeCols.length} fields) as WhatsApp Monospace Table!`);
+        });
+
+        copyWaCardBtn.addEventListener('click', () => {
+          whatsappMenu.classList.add('hidden');
+          const activeCols = getActiveHeaders();
+          const rowsToCopy = state.selectedIndices.size > 0 
+            ? Array.from(state.selectedIndices).sort((a,b)=>a-b).map(i => state.filteredRows[i])
+            : state.filteredRows;
+
+          if (!rowsToCopy.length || !activeCols.length) return showNotification("No rows or fields to copy!");
+          const text = formatRowsAsWhatsAppCards(activeCols, rowsToCopy);
+          if (copyTextToClipboard(text)) showNotification(`Copied (${activeCols.length} fields) as WhatsApp Mobile Card List!`);
+        });
+      }
+
+      if (scrollToTopBtn) {
+        scrollToTopBtn.addEventListener('click', () => {
+          const container = document.getElementById('viewerTableContainer');
+          if (container) container.scrollTo({ top: 0, behavior: 'smooth' });
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      }
+
+      if (exportCsvBtn) exportCsvBtn.addEventListener('click', exportToCSV);
+      if (exportXlsxBtn) exportXlsxBtn.addEventListener('click', exportToExcel);
+
+      if (exportPdfBtn && pdfOptionsMenu) {
+        exportPdfBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          pdfOptionsMenu.classList.remove('hidden');
+          updatePdfPreview();
+          if (pdfHeadingInput) {
+            setTimeout(() => pdfHeadingInput.focus(), 50);
+          }
+          refreshIcons();
+        });
+
+        pdfOptionsMenu.addEventListener('click', (e) => {
+          if (e.target === pdfOptionsMenu) {
+            pdfOptionsMenu.classList.add('hidden');
+          }
+        });
+
+        if (pdfOptionsCard) {
+          pdfOptionsCard.addEventListener('click', (e) => {
+            e.stopPropagation();
+          });
+        }
+
+        if (pdfCloseModalBtn) {
+          pdfCloseModalBtn.addEventListener('click', () => {
+            pdfOptionsMenu.classList.add('hidden');
+          });
+        }
+
+        if (pdfCancelModalBtn) {
+          pdfCancelModalBtn.addEventListener('click', () => {
+            pdfOptionsMenu.classList.add('hidden');
+          });
+        }
+      }
+
+      if (pdfConfirmExportBtn) {
+        pdfConfirmExportBtn.addEventListener('click', exportToPDF);
+      }
+
+      if (pdfHeadingInput) {
+        pdfHeadingInput.addEventListener('input', () => {
+          clearTimeout(window._pdfPrevTimer);
+          window._pdfPrevTimer = setTimeout(updatePdfPreview, 250);
+        });
+      }
+      if (pdfIncludeSlNoCb) pdfIncludeSlNoCb.addEventListener('change', updatePdfPreview);
+      if (pdfOrientationSelect) pdfOrientationSelect.addEventListener('change', updatePdfPreview);
+      if (pdfWidthScaleRange) {
+        pdfWidthScaleRange.addEventListener('input', (e) => {
+          if (pdfWidthScaleLabel) pdfWidthScaleLabel.textContent = `${e.target.value}%`;
+          clearTimeout(window._pdfPrevTimer);
+          window._pdfPrevTimer = setTimeout(updatePdfPreview, 150);
+        });
+      }
+      if (pdfRefreshPreviewBtn) pdfRefreshPreviewBtn.addEventListener('click', updatePdfPreview);
+
+      if (apiKeyBtn && apiKeyModal) {
+        apiKeyBtn.addEventListener('click', () => {
+          apiKeyInput.value = localStorage.getItem('gemini_api_key') || '';
+          apiKeyInput.type = 'password';
+          apiKeyModal.classList.remove('hidden');
+          setTimeout(() => apiKeyInput.focus(), 50);
+          refreshIcons();
+        });
+        apiKeyModal.addEventListener('click', (e) => {
+          if (e.target === apiKeyModal) apiKeyModal.classList.add('hidden');
+        });
+        if (apiKeyCard) apiKeyCard.addEventListener('click', (e) => e.stopPropagation());
+        if (apiKeyCloseBtn) apiKeyCloseBtn.addEventListener('click', () => apiKeyModal.classList.add('hidden'));
+        if (toggleApiKeyVisBtn) {
+          toggleApiKeyVisBtn.addEventListener('click', () => {
+            const isPwd = apiKeyInput.type === 'password';
+            apiKeyInput.type = isPwd ? 'text' : 'password';
+            toggleApiKeyVisBtn.innerHTML = `<i data-lucide="${isPwd ? 'eye-off' : 'eye'}" class="w-4 h-4"></i>`;
+            refreshIcons();
+          });
+        }
+        if (apiKeySaveBtn) {
+          apiKeySaveBtn.addEventListener('click', () => {
+            const val = apiKeyInput.value.trim();
+            if (val) {
+              localStorage.setItem('gemini_api_key', val);
+              showNotification("Password saved!");
+            } else {
+              localStorage.removeItem('gemini_api_key');
+              showNotification("Password cleared.");
+            }
+            updateApiKeyIndicator();
+            apiKeyModal.classList.add('hidden');
+          });
+        }
+        if (apiKeyClearBtn) {
+          apiKeyClearBtn.addEventListener('click', () => {
+            apiKeyInput.value = '';
+            localStorage.removeItem('gemini_api_key');
+            updateApiKeyIndicator();
+            showNotification("Password cleared.");
+          });
+        }
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      refreshIcons();
+      updateApiKeyIndicator();
+      setupEvents();
+    });
+  </script>
+</body>
+</html>
+```
